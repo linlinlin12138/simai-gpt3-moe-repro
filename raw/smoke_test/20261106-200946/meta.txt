@@ -1,0 +1,9 @@
+experiment: smoke_test
+timestamp:  20261106-200946
+host:       vm
+repo:       no-commit (dirty)
+SimAI:      a57d765c5478f319c5f5ab6fdc53f9cc7f461743
+SimCCL:     fd7cd57d16f9bd42e3ccb70911c977e18ec294b9
+aicb:       23eec3c48ca2d2d93dd888a4c7b22ab4421e782f
+workload:   third_party/SimAI/example/workload_analytical.txt
+exit_code:  0

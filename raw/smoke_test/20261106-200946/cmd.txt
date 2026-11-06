@@ -1,0 +1,1 @@
+/home/user/simai-gpt3-moe-repro/third_party/SimAI/bin/SimAI_analytical -w /home/user/simai-gpt3-moe-repro/third_party/SimAI/example/workload_analytical.txt -r smoke_test- -g 9216 -nv 360 -nic 48.5 -n_p_s 8 -g_p_s 8 

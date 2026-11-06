@@ -1,0 +1,8 @@
+[submodule "third_party/SimAI"]
+	path = third_party/SimAI
+	url = https://github.com/aliyun/SimAI.git
+	ignore = dirty
+[submodule "third_party/aicb"]
+	path = third_party/aicb
+	url = https://github.com/aliyun/aicb.git
+	ignore = dirty

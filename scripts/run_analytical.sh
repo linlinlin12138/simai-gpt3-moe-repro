@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# 运行一次 SimAI analytical 仿真，所有输出写到 raw/<实验名>/<时间戳>/ 下。
+# Run one SimAI analytical simulation; all output goes to raw/<experiment>/<timestamp>/.
 #
-# 用法：
-#   scripts/run_analytical.sh <实验名> <workload 文件> [SimAI_analytical 的其他参数...]
-# 示例：
+# Usage:
+#   scripts/run_analytical.sh <experiment> <workload file> [extra SimAI_analytical args...]
+# Example:
 #   scripts/run_analytical.sh gpt3_175b_tp8_nic50 workloads/gpt3_175b/tp8.txt \
 #       -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 50
 #
-# 生成的目录 raw/<实验名>/<YYYYmmdd-HHMMSS>/ 包含：
-#   cmd.txt      实际执行的完整命令
-#   meta.txt     主仓库和子模块的 commit hash、主机名、时间
-#   stdout.log.gz 仿真器的 stdout/stderr（gzip 压缩）
-#   results/<实验名>-EndToEnd.csv   SimAI 生成的逐层结果和汇总
-#   workload.txt 本次使用的 workload 副本（保证可复现）
+# The output directory raw/<experiment>/<YYYYmmdd-HHMMSS>/ contains:
+#   cmd.txt                            exact command that was run
+#   meta.txt                           commit hashes of repo + submodules, host, time, exit code
+#   stdout.log.gz                      simulator stdout/stderr (gzip-compressed)
+#   results/<experiment>-EndToEnd.csv  SimAI per-layer results and summary
+#   workload.txt                       copy of the workload used (for reproducibility)
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-    sed -n '2,12p' "$0"; exit 1
+    sed -n '2,15p' "$0"; exit 1
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,10 +43,10 @@ cp "$WORKLOAD" "$OUT/workload.txt"
     echo "workload:   ${WORKLOAD#$ROOT/}"
 } > "$OUT/meta.txt"
 
-# SimAI_analytical 有两处依赖当前目录：
-#   1) 结果写到 ./results/<prefix>EndToEnd.csv
-#   2) 读取带宽系数表 astra-sim-alibabacloud/inputs/ratio/{nic,nvlink,ata}_ratio.csv
-# 因此在输出目录里运行，并临时符号链接 (2)，运行结束后删除。
+# SimAI_analytical depends on the working directory in two ways:
+#   1) it writes results to ./results/<prefix>EndToEnd.csv
+#   2) it reads bandwidth ratio tables from astra-sim-alibabacloud/inputs/ratio/{nic,nvlink,ata}_ratio.csv
+# So we run inside the output directory with a temporary symlink for (2), removed afterwards.
 CMD=("$BIN" -w "$WORKLOAD" -r "${EXP}-" "$@")
 printf '%q ' "${CMD[@]}" > "$OUT/cmd.txt"; echo >> "$OUT/cmd.txt"
 
@@ -58,7 +58,7 @@ set +e
 RC=$?
 set -e
 echo "exit_code:  $RC" >> meta.txt
-# stdout 很冗长（示例约 2.6 MB），压缩后再保存；删除空的 simccl.log
+# stdout is verbose (~2.6 MB for the example), so compress it; drop an empty simccl.log
 gzip -9 stdout.log
 [[ -s simccl.log ]] || rm -f simccl.log
 

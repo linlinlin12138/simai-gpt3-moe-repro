@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 编译 SimAI analytical 模式。
-# 上游 scripts/build.sh 在编译失败时仍返回 0，并留下一个悬空的
-# bin/SimAI_analytical 符号链接，所以这里会再检查一次二进制是否真的存在。
+# Build SimAI in analytical mode.
+# Upstream scripts/build.sh returns 0 even when the build fails and leaves a
+# dangling bin/SimAI_analytical symlink, so we verify the binary afterwards.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,8 +10,8 @@ BIN="$SIMAI/bin/SimAI_analytical"
 
 cd "$ROOT"
 git submodule update --init third_party/SimAI third_party/aicb
-# analytical 模式只需要 SimCCL 这一个嵌套子模块（Sys.hh 会 include SimCCL/mock/*）。
-# ns-3-alibabacloud / SimAI-CLEM / SimAI 内部的 aicb 都不需要。
+# Analytical mode needs only the SimCCL nested submodule (Sys.hh includes SimCCL/mock/*).
+# ns-3-alibabacloud, SimAI-CLEM and SimAI's internal aicb are not needed.
 git -C "$SIMAI" submodule update --init SimCCL
 
 cd "$SIMAI"

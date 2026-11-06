@@ -1,35 +1,35 @@
-# SimAI analytical 使用笔记
+# SimAI analytical notes
 
-基于 SimAI `a57d765`。
+Based on SimAI `a57d765`.
 
-## 编译
+## Build
 
-- 只需要嵌套子模块 `SimCCL`。`astra-sim-alibabacloud/astra-sim/system/Sys.hh` 里有 `#include "SimCCL/mock/MockNcclChannel.h"`。
-- `ns-3-alibabacloud`、`SimAI-CLEM` 和 SimAI 内部的 `aicb` 在 analytical 模式下都用不到。
-- `scripts/build.sh -c analytical` 不检查 make 的返回值，所以编译失败时它也返回 0，还会创建一个悬空的符号链接。
+- Only the nested submodule `SimCCL` is required: `astra-sim-alibabacloud/astra-sim/system/Sys.hh` contains `#include "SimCCL/mock/MockNcclChannel.h"`.
+- `ns-3-alibabacloud`, `SimAI-CLEM` and SimAI's internal `aicb` are not used by the analytical mode.
+- `scripts/build.sh -c analytical` does not check make's exit status, so it returns 0 even when the build fails, and it still creates a dangling symlink.
 
-## 运行时依赖当前目录
+## Runtime dependency on the working directory
 
-源码里写死了两处相对路径：
+Two relative paths are hard-coded in the source:
 
-| 用途 | 定义位置 | 路径 |
+| Purpose | Defined in | Path |
 |---|---|---|
-| 带宽系数表 | `astra-sim/system/calbusbw.h` | `astra-sim-alibabacloud/inputs/ratio/{nic,nvlink,ata}_ratio.csv` |
-| 输出 | `network_frontend/analytical/AnalyticalAstra.cc` | `./results/<-r 前缀>EndToEnd.csv` |
+| Bandwidth ratio tables | `astra-sim/system/calbusbw.h` | `astra-sim-alibabacloud/inputs/ratio/{nic,nvlink,ata}_ratio.csv` |
+| Output | `network_frontend/analytical/AnalyticalAstra.cc` | `./results/<-r prefix>EndToEnd.csv` |
 
-找不到系数表时，程序会在打印完 ring 信息后抛出 `std::runtime_error("Failed to open file")`，并以 134（SIGABRT）退出。
+If the ratio tables cannot be found, the program throws `std::runtime_error("Failed to open file")` after printing the ring information and exits with 134 (SIGABRT).
 
-`scripts/run_analytical.sh` 的做法是在 `raw/<exp>/<ts>/` 里临时创建一个符号链接 `astra-sim-alibabacloud -> third_party/SimAI/astra-sim-alibabacloud`，运行结束后删除。
+`scripts/run_analytical.sh` works around this by creating a temporary symlink `astra-sim-alibabacloud -> third_party/SimAI/astra-sim-alibabacloud` inside `raw/<exp>/<ts>/` and removing it after the run.
 
-## 输出 CSV
+## Output CSV
 
-`results/<prefix>EndToEnd.csv`：
+`results/<prefix>EndToEnd.csv`:
 
-- 第 1–2 行是汇总：`Expose DP comm, Expose DP_EP comm, Expose TP comm, Expose_EP_comm, Expose_PP_comm, bubble time, total comp, total exposed comm, Total time`，每一项后面带占总时间的百分比。
-- 第 3 行起是逐层明细：每层的 fwd/wg/ig 计算时间、暴露的通信时间、总通信时间，以及 algbw/busbw。
-- **时间单位**：示例里汇总行的 `total comp = 4542795`，stdout 最后打印 `all passes finished at time: 4542800844`，两者相差约 1000 倍。所以 CSV 的单位**很可能是 μs**，stdout 是 ns。正式分析之前还需要对照源码确认。
+- Rows 1–2 are the summary: `Expose DP comm, Expose DP_EP comm, Expose TP comm, Expose_EP_comm, Expose_PP_comm, bubble time, total comp, total exposed comm, Total time`, each followed by its share of the total time.
+- From row 3 on, per-layer details: fwd/wg/ig compute time, exposed communication time, total communication time, and algbw/busbw for each layer.
+- **Time unit**: in the example, the summary has `total comp = 4542795`, while stdout ends with `all passes finished at time: 4542800844` — a factor of about 1000. So the CSV unit is **most likely μs** and stdout is in ns. This still needs to be confirmed against the source before the real analysis.
 
-## 带宽参数
+## Bandwidth options
 
-- 当前版本不解析 `-busbw <yaml>`。busbw 由 `-nv`、`-nic`、`-n_p_s` 加上内置的系数表自动计算。
-- 示例输出里 DP 通信的 busbw 是 48.50，等于 `-nic`；embedding（机内）的 busbw 是 360，等于 `-nv`。这说明 `-nic` 和 `-nv` 是直接作为 busbw 使用的。
+- The current version does not parse `-busbw <yaml>`. busbw is computed automatically from `-nv`, `-nic`, `-n_p_s` and the built-in ratio tables.
+- In the example output, the DP communication busbw is 48.50, equal to `-nic`, and the embedding (intra-node) busbw is 360, equal to `-nv`. This indicates that `-nic` and `-nv` are used directly as busbw.

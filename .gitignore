@@ -1,4 +1,4 @@
-# ---------- 编译产物 ----------
+# ---------- Build artifacts ----------
 *.o
 *.a
 *.so
@@ -10,8 +10,9 @@ cmake_install.cmake
 /build/
 /bin/
 
-# SimAI / AICB 子模块内部的 build/、bin/、results/ 由上游 .gitignore 处理；
-# .gitmodules 里设了 ignore = dirty，所以它们不会让主仓库变 dirty。
+# build/, bin/ and results/ inside the SimAI / AICB submodules are covered by the
+# upstream .gitignore files; .gitmodules sets ignore = dirty so they never mark
+# this repo as dirty.
 
 # ---------- Python ----------
 __pycache__/
@@ -22,8 +23,8 @@ venv/
 .ipynb_checkpoints/
 *.egg-info/
 
-# ---------- 大型中间文件 ----------
-# AICB 生成过程中的临时文件、缓存、模型权重或 trace
+# ---------- Large intermediate files ----------
+# temp files, caches, model weights or traces from AICB workload generation
 workloads/**/*.tmp
 workloads/**/*.pt
 workloads/**/*.pth
@@ -38,20 +39,20 @@ workloads/**/trace*/
 *.tar.gz
 *.zip
 
-# ---------- raw/：保留结果文件 ----------
-# raw/<实验名>/<时间戳>/ 下的 csv/txt/log/json/yaml 都会被跟踪。
-# 只排除 core dump 和可视化开关（-v）生成的大型 html。
+# ---------- raw/: keep result files ----------
+# csv/txt/log/json/yaml under raw/<experiment>/<timestamp>/ are all tracked.
+# Only core dumps and large html from the -v visualization option are excluded.
 raw/**/core
 raw/**/core.*
 raw/**/*.html
 
-# ---------- 图 ----------
-# 只跟踪矢量图（pdf/svg）；png 等位图可以随时重新生成
+# ---------- Plots ----------
+# Track vector figures (pdf/svg) only; raster images can be regenerated
 plots/**/*.png
 plots/**/*.jpg
 plots/**/*.jpeg
 
-# ---------- 编辑器 / 系统 ----------
+# ---------- Editor / OS ----------
 .vscode/
 .idea/
 *.swp

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用 SimAI 自带的示例 workload 检查环境是否可用（命令与上游 README 一致）。
+# Check that the environment works using SimAI's bundled example workload (same command as the upstream README).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT=$("$ROOT/scripts/run_analytical.sh" smoke_test \

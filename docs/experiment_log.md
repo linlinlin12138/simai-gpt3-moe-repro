@@ -50,3 +50,15 @@ Template:
 - Notes / discrepancies:
   - No GPU is available, so AIOB cannot profile kernels. Computation times were taken with `--comp_filepath workload/aiob_inputs/Example.txt`. AICB copies these per-kernel times verbatim (e.g. `Emb` = 799 → 799000 in the workload); they are not rescaled to GPT-3 175B shapes. AICB's README pairs this file with `-m 7`, so it most likely reflects a ~7B model on an unknown GPU. The compute/communication split above is therefore not meaningful for the replication.
   - `-nv 360` is copied from the SimAI README example, not derived from the paper's H100/H20 hosts.
+
+## 2026-11-07 probe_gpt3_a100_bundled_bw200g (FAILED)
+
+- Who: A (with AI assistance)
+- Purpose: check whether AICB's bundled A100 GPT-3 175B workload can be used for the TP8 bandwidth sweep.
+- Repo commit: `31141d6` (workload copy uncommitted at run time)
+- SimAI / SimCCL / AICB: `a57d765` / `fd7cd57` / `23eec3c`
+- Workload: `workloads/gpt3_175b/aicb_bundled_A100_tp8_pp1_mbs1.txt` (verbatim copy, see `.gen.md` next to it)
+- Command: `scripts/run_analytical.sh probe_gpt3_a100_bundled_bw200g workloads/gpt3_175b/aicb_bundled_A100_tp8_pp1_mbs1.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25`
+- Output: `raw/probe_gpt3_a100_bundled_bw200g/20261107-170239/`
+- Result: **failed**, exit code 136 (SIGFPE). No EndToEnd.csv produced.
+- Notes: stdout prints `*****Warining: Input workload format mismatch. It may cause simulation error. Pleased use the latest AICB to generate.*****` before crashing. The file uses the old header format (no `ep`/`pp`/`vpp`/`ga`/`all_gpus`) and holds only 12 of GPT-3's 96 layers. Not usable without modification; next step pending a decision.

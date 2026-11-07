@@ -1,0 +1,1 @@
+/home/user/simai-gpt3-moe-repro/third_party/SimAI/bin/SimAI_analytical -w /home/user/simai-gpt3-moe-repro/workloads/gpt3_175b/aicb_bundled_A100_tp8_pp1_mbs1.txt -r probe_gpt3_a100_bundled_bw200g- -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25 

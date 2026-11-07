@@ -97,10 +97,10 @@ scripts/run_analytical.sh <experiment> <workload file> [SimAI_analytical args...
 Example (**placeholder** — the workload has not been generated yet):
 
 ```bash
-scripts/run_analytical.sh gpt3_175b_tp8_nic50 workloads/gpt3_175b/tp8.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 50
+scripts/run_analytical.sh gpt3_175b_tp8_bw200g workloads/gpt3_175b/tp8.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25
 ```
 
-Output goes to `raw/gpt3_175b_tp8_nic50/<timestamp>/` and contains `cmd.txt`, `meta.txt`, `stdout.log.gz`, `workload.txt` and `results/*-EndToEnd.csv`.
+Output goes to `raw/gpt3_175b_tp8_bw200g/<timestamp>/` and contains `cmd.txt`, `meta.txt`, `stdout.log.gz`, `workload.txt` and `results/*-EndToEnd.csv`.
 
 Main bandwidth-related `SimAI_analytical` options:
 
@@ -110,8 +110,10 @@ Main bandwidth-related `SimAI_analytical` options:
 | `-g_p_s` | GPUs per server |
 | `-n_p_s` | NICs per server |
 | `-nv` | intra-node NVLink busbw (GB/s) |
-| `-nic` | inter-node NIC busbw (GB/s) — **the main knob for the per-GPU bandwidth sweep** |
+| `-nic` | inter-node NIC busbw (**GB/s**) — **the main knob for the per-GPU bandwidth sweep** |
 | `-dp_o` / `-tp_o` / `-ep_o` / `-pp_o` | overlap ratio for each communication type |
+
+> **Units.** The paper (Section 5.1, Figure 10) and our proposal state per-GPU network bandwidth in **Gbit/s** (100 / 200 / 400 Gbps), while `-nic` and `-nv` take **GB/s**. Mapping: 100 Gbps → `-nic 12.5`, 200 Gbps → `-nic 25`, 400 Gbps → `-nic 50`. Experiment names use the Gbps value (e.g. `bw200g`).
 
 > Note: in the pinned SimAI version, specifying busbw manually with `-busbw xxx.yaml` is **no longer supported** (see the upstream README). Bandwidth can only be set through `-nv`, `-nic` and `-n_p_s`.
 
@@ -121,7 +123,9 @@ Main bandwidth-related `SimAI_analytical` options:
 
 ### Parameter sweep
 
-**TODO (placeholder)**: `scripts/sweep.sh`, iterating over {model} × {TP} × {per-GPU NIC bandwidth}.
+**TODO (placeholder)**: `scripts/sweep.sh`, iterating over {model} × {TP} × {per-GPU bandwidth ∈ 100/200/400 Gbps, i.e. `-nic` 12.5/25/50 GB/s}.
+
+Every run or sweep must be recorded in [docs/experiment_log.md](docs/experiment_log.md).
 
 ### Plotting
 

@@ -33,3 +33,17 @@ If the ratio tables cannot be found, the program throws `std::runtime_error("Fai
 
 - The current version does not parse `-busbw <yaml>`. busbw is computed automatically from `-nv`, `-nic`, `-n_p_s` and the built-in ratio tables.
 - In the example output, the DP communication busbw is 48.50, equal to `-nic`, and the embedding (intra-node) busbw is 360, equal to `-nv`. This indicates that `-nic` and `-nv` are used directly as busbw.
+
+## AICB (`23eec3c`)
+
+- `scripts/megatron_workload_with_aiob.sh` parses the command line first and then, in the
+  `case $model_size` block, re-assigns `tensor_model_parallel_size` for `-m 175` (8), `22` (8), `7` (4),
+  `moe` (4) and the DeepSeek presets (1). **`--tensor_model_parallel_size` is silently ignored for these
+  presets.** Found when a TP=16 dry run produced a header with `model_parallel_NPU_group: 8`.
+  `scripts/aiob/profile_gpt3.sh` therefore calls `python -m workload_generator.SimAI_training_workload_generator`
+  directly and checks the TP in each generated header.
+- The generator runs on CPU without torch. `--aiob_enable` without `--comp_filepath` profiles kernels on the
+  local GPU (needs torch + CUDA + apex `--cuda_ext --fast_layer_norm`); results go to `results/aiob_outputs/`.
+- `--comp_filepath` times are inserted verbatim (×1000, μs → ns) and not rescaled to the target model.
+- The bundled `workload/simAI/model_workload/*_A100.txt` files use the old header format and crash SimAI
+  `a57d765` (SIGFPE).

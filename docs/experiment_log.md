@@ -35,3 +35,18 @@ Template:
 - Output: `raw/smoke_test/20261106-200946/`
 - Result: exit code 0. Summary row: total comp 4542795 (60.20%), total exposed comm 2656839 (35.21%), Total time 7545619 (unit to be confirmed; likely μs, see `docs/simai_notes.md`).
 - Notes: an earlier attempt aborted with `Failed to open file` because SimAI_analytical reads `astra-sim-alibabacloud/inputs/ratio/*.csv` relative to the working directory; fixed in `scripts/run_analytical.sh` before this run.
+
+## 2026-11-07 pipeline_test_gpt3_examplecomp_bw200g
+
+- Who: A (with AI assistance)
+- Purpose: end-to-end plumbing test (AICB workload generation without a GPU → SimAI analytical). **Not a replication result.**
+- Repo commit: `c2ae45a` (workload file and this log entry were uncommitted at run time)
+- SimAI / SimCCL / AICB: `a57d765` / `fd7cd57` / `23eec3c`
+- Configs: none (cluster parameters on the command line)
+- Workload: `workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt` — GPT-3 175B, 1024 GPUs, TP8 PP8, GBS 1536, MBS 1, seq 2048; generation command in `workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.gen.md`
+- Command: `scripts/run_analytical.sh pipeline_test_gpt3_examplecomp_bw200g workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25`
+- Output: `raw/pipeline_test_gpt3_examplecomp_bw200g/20261107-164954/`
+- Result: exit code 0, ~35 s wall time. Summary row: total comp 15217397 (92.08%), total exposed comm 1215615 (7.36%), Total time 16526837.
+- Notes / discrepancies:
+  - No GPU is available, so AIOB cannot profile kernels. Computation times were taken with `--comp_filepath workload/aiob_inputs/Example.txt`. AICB copies these per-kernel times verbatim (e.g. `Emb` = 799 → 799000 in the workload); they are not rescaled to GPT-3 175B shapes. AICB's README pairs this file with `-m 7`, so it most likely reflects a ~7B model on an unknown GPU. The compute/communication split above is therefore not meaningful for the replication.
+  - `-nv 360` is copied from the SimAI README example, not derived from the paper's H100/H20 hosts.

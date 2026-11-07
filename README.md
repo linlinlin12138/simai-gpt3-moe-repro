@@ -121,6 +121,11 @@ Main bandwidth-related `SimAI_analytical` options:
 
 **TODO (placeholder)**: use `third_party/aicb` to generate SimAI workloads for GPT-3 175B and a DeepSeek-style MoE at different TP sizes, and put them in `workloads/<model>/`. Commands and model configs will be recorded in `configs/model/`.
 
+What we know so far (AICB `23eec3c`):
+
+- Workload generation runs on CPU without torch: `cd third_party/aicb && sh scripts/megatron_workload_with_aiob.sh -m 175 ...`. The output is written to `third_party/aicb/results/workload/`; copy it into `workloads/<model>/` together with a `.gen.md` file recording the exact command.
+- **Computation times need a GPU.** `--aiob_enable` alone profiles kernels on the local GPU (Hopper required for DeepSeek). Without a GPU, `--comp_filepath <file>` injects per-kernel times from a file **verbatim**; they are not rescaled to the target model. The only bundled file, `workload/aiob_inputs/Example.txt`, is not GPT-3 175B data, so workloads built from it (prefix `examplecomp_`) are for pipeline testing only.
+
 ### Parameter sweep
 
 **TODO (placeholder)**: `scripts/sweep.sh`, iterating over {model} × {TP} × {per-GPU bandwidth ∈ 100/200/400 Gbps, i.e. `-nic` 12.5/25/50 GB/s}.

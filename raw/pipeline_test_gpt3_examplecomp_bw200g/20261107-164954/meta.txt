@@ -1,0 +1,9 @@
+experiment: pipeline_test_gpt3_examplecomp_bw200g
+timestamp:  20261107-164954
+host:       vm
+repo:       c2ae45a6f50a3962a711c3c65a0ea2f45966b166
+SimAI:      a57d765c5478f319c5f5ab6fdc53f9cc7f461743
+SimCCL:     fd7cd57d16f9bd42e3ccb70911c977e18ec294b9
+aicb:       23eec3c48ca2d2d93dd888a4c7b22ab4421e782f
+workload:   workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt
+exit_code:  0

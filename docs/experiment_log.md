@@ -20,6 +20,18 @@ Template:
 - Notes / discrepancies:
 ```
 
+### Commit hash mapping (history rewrite on 2026-11-08)
+
+On 2026-11-08 the committer field of the commits below was changed from the team member to `Claude <noreply@anthropic.com>` so that GitHub shows them as verified. Authors, messages and file contents are unchanged (`git diff old new` is empty for every pair). Older hashes recorded in this log and in `raw/*/meta.txt` (which must not be edited) map as follows:
+
+| Old hash | New hash | Commit |
+|---|---|---|
+| `c2ae45a` | `82f6a99` | docs: add experiment log, fix bandwidth units |
+| `31141d6` | `49ecd49` | Add AICB pipeline test for GPT-3 175B |
+| `a47a7ac` | `6d36660` | Log failed probe of bundled A100 workload |
+| `52b7542` | `351c3d1` | Add AIOB profiling scripts |
+| `5604423` | `1e3a15c` | Document GPT-3 175B configuration / GBS=1536 |
+
 ---
 
 ## 2026-11-06 smoke_test

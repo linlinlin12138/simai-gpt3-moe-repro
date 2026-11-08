@@ -86,6 +86,23 @@ smoke_test-, 40332 (0.53%), 1067010 (14.14%), 326686 (4.33%), 1222811 (16.21%), 
 
 A reference output is committed under `raw/smoke_test/`.
 
+## Experiment configuration (GPT-3 175B replication)
+
+Fixed parameters shared by all GPT-3 175B runs. Where the SimAI paper (NSDI'25) does not state a value, the source of our choice is given.
+
+| Parameter | Value | Source |
+|---|---|---|
+| Model | 96 layers, hidden 12288, 96 heads, FFN 49152, seq 2048 | SimAI paper, model table (GPT-3 175B row) |
+| GPUs | 1024 | SimAI paper §5.1 (Figure 10) |
+| Baseline parallelism | TP 8, PP 8 (DP 16) | SimAI paper, model table (GPT-3 175B row) |
+| **Global batch size** | **1536** | **Not stated in the SimAI paper.** Taken from Megatron-LM (Narayanan et al., SC'21, Table 1): GPT-3 175B on 1024 GPUs with TP 8 / PP 8 uses batch 1536. Consistent with GPT-3's ~3.2M tokens per batch at seq 2048. |
+| Micro batch size | 1 | Not stated in the SimAI paper; AICB default |
+| Per-GPU network bandwidth | 100 / 200 / 400 Gbps → `-nic` 12.5 / 25 / 50 GB/s | SimAI paper §5.1 (Figure 10) |
+| TP sweep | 4, 8, 16, 32 (PP 8, global batch fixed, so DP and gradient accumulation change with TP) | SimAI paper §5.2 (Figure 11); TP must divide 96 heads and 1024 GPUs |
+| Computation times | AIOB on an RTX PRO 6000 | Deviation: the paper uses H100 / H20 |
+
+Why the global batch size matters: with a fixed global batch, a larger batch means more micro batches per iteration. The once-per-iteration DP gradient sync is amortized over more compute and the pipeline bubble shrinks, so iteration time becomes **less sensitive to network bandwidth**. If time allows, repeat the TP 8 bandwidth sweep with global batch 2048 as a sensitivity check. This needs no new GPU profiling: AIOB kernel times depend on TP, micro batch and sequence length but not on the global batch, so the existing `aiob_comp.txt` can be reused via `--comp_filepath` on CPU.
+
 ## Running an experiment
 
 ### Single run

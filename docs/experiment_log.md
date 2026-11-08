@@ -62,3 +62,12 @@ Template:
 - Output: `raw/probe_gpt3_a100_bundled_bw200g/20261107-170239/`
 - Result: **failed**, exit code 136 (SIGFPE). No EndToEnd.csv produced.
 - Notes: stdout prints `*****Warining: Input workload format mismatch. It may cause simulation error. Pleased use the latest AICB to generate.*****` before crashing. The file uses the old header format (no `ep`/`pp`/`vpp`/`ga`/`all_gpus`) and holds only 12 of GPT-3's 96 layers. Not usable without modification; next step pending a decision.
+
+## 2026-11-08 Decision: global batch size = 1536 (not a run)
+
+- Who: A (with AI assistance)
+- Decision: all GPT-3 175B workloads use global batch size 1536 (micro batch 1, seq 2048).
+- Why: the SimAI paper does not state a batch size anywhere (the word "batch" does not appear in the paper text). Megatron-LM (Narayanan et al., SC'21, Table 1) trains GPT-3 175B on 1024 GPUs with TP 8 / PP 8 using batch 1536, which matches the SimAI paper's TP 8 / PP 8 setting. It is also consistent with GPT-3's ~3.2M tokens per batch at seq 2048. 2048 was considered but has no published source for this configuration.
+- Impact: a larger global batch amortizes DP communication and shrinks the pipeline bubble, so it lowers bandwidth sensitivity. This choice must be stated in the report.
+- Follow-up (optional): TP 8 bandwidth sweep with global batch 2048 as a sensitivity check, reusing the AIOB `aiob_comp.txt` via `--comp_filepath` (no GPU needed).
+- Already consistent: `scripts/aiob/profile_gpt3.sh` (GBS=1536) and `workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt`.

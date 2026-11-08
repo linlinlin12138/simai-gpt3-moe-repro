@@ -4,8 +4,49 @@ SimAI analytical takes computation times from the workload file. AICB's AIOB mea
 running the model's kernels on **one local GPU** (shapes already sharded by TP), so this step
 must run on a GPU machine. Everything else (SimAI, sweeps) runs on CPU.
 
-Status: the scripts were dry-run on CPU with stubbed GPU output (file handling, TP sanity
-check). The GPU environment steps below have **not been tested yet** on the RTX PRO 6000.
+Status: `profile_gpt3.sh` was dry-run on CPU with stubbed GPU output (file handling, TP sanity
+check). `cluster_setup.sh` / `profile_gpt3.sbatch` and the GPU environment have **not been tested yet**.
+
+## Duke CS cluster (recommended path)
+
+GPUs are only on compute nodes (`compsci-gpu` partition: `gpu:rtx_pro_6000`, `gpu:a6000`); login nodes have none.
+Large files go to `/usr/project/xtmp/$USER/aiob` (home quota is 100 GB).
+
+1. On the login node, clone and set up (no GPU needed; pulls ~20 GB, builds apex for sm_86 + sm_120):
+
+```bash
+git clone https://github.com/linlinlin12138/simai-gpt3-moe-repro.git && cd simai-gpt3-moe-repro
+```
+
+```bash
+git submodule update --init third_party/aicb
+```
+
+```bash
+tmux new -s setup
+```
+
+```bash
+scripts/aiob/cluster_setup.sh
+```
+
+   It must end with `imports OK`. (If the login node kills long builds, run it inside a CPU-only `srun` job instead.)
+
+2. Submit the GPU job (queues until a GPU is free, runs unattended, ~1 h limit):
+
+```bash
+sbatch scripts/aiob/profile_gpt3.sbatch
+```
+
+   Check: `squeue -u $USER`. Log: `aiob-<jobid>.log` in the repository root. A6000 instead: `sbatch --gres=gpu:a6000:1 scripts/aiob/profile_gpt3.sbatch`.
+
+3. Push the results to a separate branch and tell Claude, who merges them into `main`:
+
+```bash
+git add workloads/gpt3_175b/aiob_* && git commit -m "AIOB-profiled GPT-3 175B workloads" && git push origin HEAD:aiob-results
+```
+
+The generic (non-cluster) steps follow below.
 
 ## 1. Get the repository (AICB only — SimAI is not needed here)
 

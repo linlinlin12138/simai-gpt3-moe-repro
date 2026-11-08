@@ -18,6 +18,10 @@ WORLD=1024; PP=8; GBS=1536; MBS=1; SEQ=2048; EPOCHS=10
 
 python "$ROOT/scripts/aiob/check_env.py"
 
+# The NGC container has no git, so the sbatch wrapper passes these in.
+REPO_COMMIT="${REPO_COMMIT:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
+AICB_COMMIT="${AICB_COMMIT:-$(git -C "$AICB" rev-parse HEAD 2>/dev/null || echo unknown)}"
+
 GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader -i 0)"
 GPU_SLUG="$(echo "$GPU_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/nvidia//; s/[^a-z0-9]+/_/g; s/^_+|_+$//g')"
 OUTBASE="$ROOT/workloads/gpt3_175b/aiob_${GPU_SLUG}"
@@ -61,8 +65,10 @@ for TP in "${TPS[@]}"; do
         echo '- nvidia-smi:'
         echo '```'; nvidia-smi --query-gpu=name,driver_version,memory.total,clocks.max.sm,power.limit --format=csv; echo '```'
         echo "- Python/torch: $(python -c 'import sys,torch;print(sys.version.split()[0], torch.__version__, "CUDA", torch.version.cuda)')"
-        echo "- Repo commit: $(git -C "$ROOT" rev-parse HEAD)"
-        echo "- AICB commit: $(git -C "$AICB" rev-parse HEAD)"
+        echo "- Repo commit: $REPO_COMMIT"
+        echo "- AICB commit: $AICB_COMMIT"
+        echo "- apex: ${APEX_COMMIT:-unknown}"
+        echo "- Container: ${AIOB_SIF:-unknown}"
         echo "- Command (from third_party/aicb/):"
         echo '```bash'; echo "python -m workload_generator.SimAI_training_workload_generator ${ARGS[*]}"; echo '```'
         echo "- Files: aiob_comp.txt (AIOB per-kernel times, from results/aiob_outputs/),"

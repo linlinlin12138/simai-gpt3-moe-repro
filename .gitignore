@@ -57,3 +57,7 @@ plots/**/*.jpeg
 .idea/
 *.swp
 .DS_Store
+
+# ---------- Slurm job logs ----------
+aiob-*.log
+slurm-*.out

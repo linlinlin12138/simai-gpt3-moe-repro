@@ -147,13 +147,27 @@ What we know so far (AICB `23eec3c`):
 
 ### Parameter sweep
 
-**TODO (placeholder)**: `scripts/sweep.sh`, iterating over {model} × {TP} × {per-GPU bandwidth ∈ 100/200/400 Gbps, i.e. `-nic` 12.5/25/50 GB/s}.
+Sweep driver: `scripts/run_sweep.py`. It generates the compute file (`scripts/gen_compute.py`), the AICB workload, and runs `SimAI_analytical` for each point. Cluster and model parameters are recorded in `configs/cluster/cluster_1024gpu.json` and `configs/model/*.json`.
 
-Every run or sweep must be recorded in [docs/experiment_log.md](docs/experiment_log.md).
+```bash
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 --jobs 2
+```
+
+Each run writes `raw/<exp>/<YYYYmmdd-HHMMSS>/<run_id>/` (compute file, workload, `EndToEnd.csv`, log) and appends a row to `results/summary.csv`. Every run or sweep must also be recorded in [docs/experiment_log.md](docs/experiment_log.md).
+
+**Status of the inputs (read before quoting numbers):**
+
+- **Compute times are currently estimated** by `scripts/gen_compute.py` (FLOPs / (peak × efficiency), efficiency 0.5 fixed in advance; 0.3 and 0.7 are used only for sensitivity). They are a placeholder until AIOB is profiled on the RTX PRO 6000; results produced with estimated compute are labelled preliminary.
+- **DeepSeek-V2 global batch 2304** is our value and is not yet agreed; DeepSeek sweeps are not formal until it is.
+- The DeepSeek compute file needs the per-layer AICB patch (`patches/aicb-per-layer-compute.patch`, which adds the `L_<layer>` branch to `utils/utils.py`). Without it AICB adds the `L_*` times into the attention and MLP totals, double-counting compute.
 
 ### Plotting
 
-**TODO (placeholder)**: aggregate `raw/*/*/results/*-EndToEnd.csv` and generate figures under `plots/`.
+```bash
+python3 scripts/plot.py     # reads results/summary.csv, writes plots/*.pdf|png and plots/tables.md
+```
+
+Each figure carries a footnote stating that compute is an estimate until AIOB results replace it.
 
 ## Known issues
 

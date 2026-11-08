@@ -1,0 +1,53 @@
+train_iter:1
+Emb:
+    time_gpu_max: 2
+    time_gpu_min: 2
+    time_gpu_avg: 2
+atten_total:
+    time_gpu_max: 352
+    time_gpu_min: 352
+    time_gpu_avg: 352
+mlp_total:
+    time_gpu_max: 391
+    time_gpu_min: 391
+    time_gpu_avg: 391
+logit_time:
+    time_gpu_max: 1086
+    time_gpu_min: 1086
+    time_gpu_avg: 1086
+param_time:
+    time_gpu_max: 100
+    time_gpu_min: 100
+    time_gpu_avg: 100
+L_attention_linear_q_lora:
+    time_gpu_max: 16
+    time_gpu_min: 16
+    time_gpu_avg: 16
+L_attention_q_column:
+    time_gpu_max: 156
+    time_gpu_min: 156
+    time_gpu_avg: 156
+L_attention_linear_kv_lora:
+    time_gpu_max: 6
+    time_gpu_min: 6
+    time_gpu_avg: 6
+L_attention_kv_column:
+    time_gpu_max: 69
+    time_gpu_min: 69
+    time_gpu_avg: 69
+L_attention_o_row:
+    time_gpu_max: 434
+    time_gpu_min: 434
+    time_gpu_avg: 434
+L_mlp_column:
+    time_gpu_max: 98
+    time_gpu_min: 98
+    time_gpu_avg: 98
+L_mlp_row:
+    time_gpu_max: 98
+    time_gpu_min: 98
+    time_gpu_avg: 98
+L_mlp_moelayer:
+    time_gpu_max: 440
+    time_gpu_min: 440
+    time_gpu_avg: 440

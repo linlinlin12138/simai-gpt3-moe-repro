@@ -1,0 +1,14 @@
+{
+  "name": "GPT3_175B",
+  "frame": "Megatron",
+  "layers": 96,
+  "hidden_size": 12288,
+  "num_attention_heads": 96,
+  "vocab_size": 50257,
+  "seq_length": 2048,
+  "global_batch": 1536,
+  "micro_batch": 1,
+  "pipeline_model_parallel": 8,
+  "tensor_model_parallel": 8,
+  "note": "global_batch 1536 per team decision (Tianyi); paper does not state it. compute times: estimated (scripts/gen_compute.py), pending AIOB on RTX PRO 6000."
+}

@@ -1,0 +1,22 @@
+{
+  "name": "DeepSeekV2_236B",
+  "frame": "DeepSeek",
+  "layers": 60,
+  "hidden_size": 5120,
+  "num_attention_heads": 128,
+  "ffn_hidden_size": 1536,
+  "vocab_size": 102400,
+  "seq_length": 4096,
+  "global_batch": 2304,
+  "micro_batch": 1,
+  "pipeline_model_parallel": 4,
+  "tensor_model_parallel": 1,
+  "expert_model_parallel_size": 32,
+  "num_experts": 160,
+  "moe_router_topk": 6,
+  "n_shared_expert": 2,
+  "n_dense_layers": 1,
+  "q_lora_rank": 1536,
+  "kv_lora_rank": 512,
+  "note": "global_batch 2304 is OUR value, not yet agreed with teammate; confirm before formal runs."
+}

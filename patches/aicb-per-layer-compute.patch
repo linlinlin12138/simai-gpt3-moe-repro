@@ -1,0 +1,14 @@
+diff --git a/utils/utils.py b/utils/utils.py
+index 1eeb5fe..60a121d 100755
+--- a/utils/utils.py
++++ b/utils/utils.py
+@@ -407,6 +407,9 @@ def extract_averages(file_path,args):
+                     grad_forward = float(min_match.group(1)) * 1000 #us
+                 if avg_match:
+                     grad_backward = float(avg_match.group(1)) * 1000
++            elif avg_match and current_section and current_section.startswith("L_"):
++                # exact per-layer compute time (study patch): "L_<layer_name>"
++                per_layer_time_map[current_section[2:]] = round(float(avg_match.group(1)) * 1000)
+             elif avg_match and current_section:
+                 avg_value = float(avg_match.group(1)) * 1000
+                 if "atten" in current_section or current_section == "layernorm":

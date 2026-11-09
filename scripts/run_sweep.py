@@ -52,6 +52,7 @@ def run(cfg, **kw):
     d.setdefault("eff", 0.5)
     d.setdefault("bw", 400)
     d.setdefault("gps", 8)     # GPUs per host = NVLink domain size
+    d.setdefault("pp_o", 1)    # SimAI -pp_o: PP comm overlap ratio (SimAI default 1 = fully hidden)
     return d
 
 
@@ -75,12 +76,17 @@ def experiments():
     # E6  The paper does not state its global batch size; fewer micro-batches
     #     per iteration means more DP gradient traffic per unit of compute.
     E["E6"] = [run(GPT175, gpu=g, gbs=n, bw=b) for g in ["H100", "H20"]
-               for n in [128, 256, 512, 1024] for b in BWS]
+               for n in [128, 256, 512, 1024, 2048] for b in BWS]
+    # E7  Diagnostic for the E1 discrepancy: expose PP point-to-point traffic
+    #     (-pp_o 0) instead of SimAI's default full overlap. Not a main result.
+    E["E7"] = [run(GPT175, gpu=g, bw=b, pp_o=0) for g in ["H100", "H20"] for b in BWS]
     return E
 
 
 def run_id(exp, d):
     s = f"{exp}_{d['name']}_{d['gpu']}_e{d['eff']}_tp{d['tp']}_ep{d['ep']}_gps{d['gps']}_gbs{d['gbs']}_bw{d['bw']}"
+    if d["pp_o"] != 1:
+        s += f"_ppo{d['pp_o']}"
     return s.replace(".", "p")
 
 
@@ -178,7 +184,7 @@ def one(exp, d, simai, aicb, prov):
     nic = d["bw"] / 8 * NIC_EFF
     s = [os.path.join(simai, "bin", "SimAI_analytical"), "-w", workload, "-g", str(WORLD),
          "-g_p_s", str(d["gps"]), "-n_p_s", str(d["gps"]), "-nv", str(NVLINK_BUSBW),
-         "-nic", f"{nic:g}", "-r", rid + "-"]
+         "-nic", f"{nic:g}", "-pp_o", f"{d['pp_o']:g}", "-r", rid + "-"]
     sh(s, simai, log)  # SimAI reads ratio tables relative to its root
     cmds.append(("third_party/SimAI", s))
     res = os.path.join(simai, "results", rid + "-EndToEnd.csv")
@@ -193,13 +199,13 @@ def one(exp, d, simai, aicb, prov):
             "comp_us", "exposed_comm_us", "iter_us"]
     row = {"exp": exp, "run": rid, "model": d["name"], "gpu": d["gpu"], "eff": d["eff"],
            "tp": d["tp"], "pp": d["pp"], "ep": d["ep"], "gps": d["gps"], "bw_gbps": d["bw"],
-           "gbs": d["gbs"], "seq": d["seq"]}
+           "gbs": d["gbs"], "seq": d["seq"], "pp_o": d["pp_o"]}
     row.update({k: int(v) for k, v in zip(keys, vals)})
     with open(os.path.join(out, "meta.txt"), "w") as f:
         f.write(f"experiment: {exp}\nrun: {rid}\n")
         for k, v in prov.items():
             f.write(f"{k}: {v}\n")
-        for k in ["model", "gpu", "eff", "tp", "pp", "ep", "gps", "bw", "gbs", "seq"]:
+        for k in ["model", "gpu", "eff", "tp", "pp", "ep", "gps", "bw", "gbs", "seq", "pp_o"]:
             f.write(f"{k}: {d[k]}\n")
     with open(os.path.join(out, "cmd.txt"), "w") as f:
         for cwd, cmd in cmds:

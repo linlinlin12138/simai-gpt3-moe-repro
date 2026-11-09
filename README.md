@@ -153,7 +153,7 @@ Sweep driver: `scripts/run_sweep.py`. It generates the compute file (`scripts/ge
 python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 --jobs 2
 ```
 
-Each run writes `raw/<exp>/<YYYYmmdd-HHMMSS>/<run_id>/` (`meta.txt` with repo/SimAI/SimCCL/AICB commits and the AICB patch hash, `cmd.txt` with the exact commands, compute file, gzipped workload, `EndToEnd.csv`, gzipped log) and upserts a row in `results/summary.csv`. Experiments: E1 GPT-3 bandwidth (H100, H20), E2 GPT-3 TP 4/8/16/32 × 8/16/32/64 GPUs per host (TP ≤ GPUs per host; TP 1–2 excluded because 175B does not fit), E3/E4 DeepSeek-V2 analogues, E5 efficiency sensitivity, E6 global-batch sensitivity. Every run or sweep must also be recorded in [docs/experiment_log.md](docs/experiment_log.md).
+Each run writes `raw/<exp>/<YYYYmmdd-HHMMSS>/<run_id>/` (`meta.txt` with repo/SimAI/SimCCL/AICB commits and the AICB patch hash, `cmd.txt` with the exact commands, compute file, gzipped workload, `EndToEnd.csv`, gzipped log) and upserts a row in `results/summary.csv`. Experiments: E1 GPT-3 bandwidth (H100, H20), E2 GPT-3 TP 4/8/16/32 × 8/16/32/64 GPUs per host (TP ≤ GPUs per host; TP 1–2 excluded because 175B does not fit), E3/E4 DeepSeek-V2 analogues, E5 efficiency sensitivity (`--models GPT3_175B` runs only the GPT-3 part), E6 global-batch sensitivity (GBS 128–2048), E7 diagnostic with PP communication exposed (`-pp_o 0` instead of SimAI's default 1; not a main result). Every run or sweep must also be recorded in [docs/experiment_log.md](docs/experiment_log.md).
 
 **Status of the inputs (read before quoting numbers):**
 

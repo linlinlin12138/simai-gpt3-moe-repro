@@ -1,0 +1,19 @@
+experiment: E2
+run: E2_GPT3_175B_H100_e0p5_tp4_ep1_gps16_gbs1536_bw400
+timestamp: 20261109-155813
+host: vm
+repo: d6125397b7315f85cb0c54475000eff90a06ab72
+SimAI: a57d765c5478f319c5f5ab6fdc53f9cc7f461743
+SimCCL: fd7cd57d16f9bd42e3ccb70911c977e18ec294b9
+aicb: 23eec3c48ca2d2d93dd888a4c7b22ab4421e782f
+aicb_patch: patches/aicb-per-layer-compute.patch sha256:0d8b4ca80c44
+model: gpt
+gpu: H100
+eff: 0.5
+tp: 4
+pp: 8
+ep: 1
+gps: 16
+bw: 400
+gbs: 1536
+seq: 2048

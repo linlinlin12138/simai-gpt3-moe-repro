@@ -95,3 +95,49 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   4. **Workload flags:** no `--use_flash_attn` for either model. **GPT-3 175B: no `--enable_sequence_parallel`** (matches `scripts/aiob/profile_gpt3.sh` and Megatron-LM's GPT-3 setup). **DeepSeek-V2: `--enable_sequence_parallel` on**, because AICB refuses MoE without it (`AssertionError: moe must be enabled with sequence parallel`, found 2026-11-09 when a no-SP DeepSeek test run failed). All DeepSeek runs use TP = 1, where sequence parallelism adds no TP communication, so the GPT/MoE communication comparison is not affected; `run_sweep.py` asserts TP = 1 for DeepSeek.
 - Labelling: every figure and table built from FLOP-model times must say so (e.g. "compute: FLOP model, eff = 0.5"). Known bias: the model counts only GEMMs/attention FLOPs (no layernorm, softmax, element-wise ops, launch overhead), so it underestimates compute and therefore **overstates** bandwidth sensitivity.
 - If AIOB times on RTX PRO 6000 (or A6000) become available: use them to check the FLOP model on the same GPU (measured vs. modelled per-layer time) and report the comparison. Any recalibrated efficiency must be logged here as a new decision, with the measured data it comes from.
+
+## 2026-11-09 E1 — GPT-3 175B iteration time vs per-GPU bandwidth (FLOP-model compute)
+
+- Who: A (with AI assistance)
+- Purpose: replicate SimAI paper §5.1 / Figure 10.
+- Repo commit: `d612539` (clean; every `meta.txt` records it). SimAI / SimCCL / AICB: `a57d765` / `fd7cd57` / `23eec3c` + `patches/aicb-per-layer-compute.patch` (sha256 `0d8b4ca80c44`).
+- Configs: GPT-3 175B, 1024 GPUs, TP 8, PP 8, GBS 1536, MBS 1, seq 2048, 8 GPUs + 8 NICs per host, `-nv 360`, `-nic` = Gbps/8; compute from `scripts/gen_compute.py`, efficiency 0.5 (fixed in the 2026-11-09 decision entry before this run); SimAI overlap options at defaults (`-dp_o 0 -tp_o 0 -ep_o 0 -pp_o 1`).
+- Command: `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 --jobs 2` (E1 and E2 in one invocation)
+- Output: `raw/E1/20261109-155813/<run>/`, rows in `results/summary.csv`
+- Result (iteration time, s; "gain" = t_low / t_high − 1):
+
+| GPU | 100 Gbps | 200 Gbps | 400 Gbps | 100→200 | 200→400 | Paper |
+|---|---|---|---|---|---|---|
+| H100 | 8.684 | 8.043 | 7.723 | 8.0% | 4.1% | 200→400: 19% |
+| H20 | 47.456 | 46.816 | 46.495 | 1.4% | 0.7% | 100→200: 11%, 200→400: 6% |
+
+- Breakdown (H100, s): compute 6.784 at all bandwidths; exposed TP comm 0.575 (intra-host NVLink, constant); exposed DP comm 1.281 / 0.641 / 0.320 (halves exactly with each doubling); PP comm exposed 0; bubble 0.044.
+- Sanity check of units: 1536 × 2048 tokens × 6 × 175e9 FLOPs / 7.723 s / 1024 GPUs ≈ 420 TFLOPS per GPU ≈ 42% of the H100 peak, consistent with efficiency 0.5 plus communication. This confirms the EndToEnd.csv times are in μs.
+- **Discrepancy with the paper:** the qualitative trend matches (100→200 helps more than 200→400, and H20 benefits less than H100), but the gains are several times smaller than reported. Candidate explanations, **not yet tested**:
+  1. Only DP traffic depends on `-nic` here. PP point-to-point traffic crosses hosts (PP 8 with 8 GPUs per host) but SimAI's default `-pp_o 1` treats it as fully overlapped, so it is never exposed.
+  2. DP gradient sync happens once per iteration and is amortized over 96 micro batches (GBS 1536 / DP 16). The paper does not state its batch size; a smaller GBS would raise bandwidth sensitivity (planned check: E6).
+  3. The FLOP model underestimates compute, which would *increase* bandwidth sensitivity, so it does not explain gains that are too small.
+- Next steps: E6 (GBS sensitivity); a variant with `-pp_o 0`; E5 (efficiency sensitivity). Do not change the main configuration to match the paper.
+
+## 2026-11-09 E2 — GPT-3 175B iteration time vs TP size and GPUs per host (FLOP-model compute)
+
+- Who: A (with AI assistance)
+- Purpose: replicate SimAI paper §5.2 / Figure 11(b).
+- Repo commit, versions, command: as E1 (same invocation).
+- Configs: as E1, except TP ∈ {4, 8, 16, 32} with TP ≤ GPUs per host, GPUs per host ∈ {8, 16, 32, 64}, NICs per host = GPUs per host, **H100 at 400 Gbps**. The paper does not state the GPU type or bandwidth for Figure 11; H100 / 400 Gbps is our choice (`run_sweep.py` default). TP 1–2 excluded (team decision 2026-11-09).
+- Output: `raw/E2/20261109-155813/<run>/`, rows in `results/summary.csv`
+- Result (iteration time, s):
+
+| GPUs/host | TP 4 | TP 8 | TP 16 | TP 32 |
+|---|---|---|---|---|
+| 8 | 7.477 | 7.723 | – | – |
+| 16 | 7.313 | 7.563 | 8.148 | – |
+| 32 | 7.230 | 7.483 | 8.072 | 9.300 |
+| 64 | 7.234 | 7.443 | 8.035 | 9.267 |
+
+- Breakdown: compute ≈ 6.78 s for every TP (the FLOP model scales perfectly with TP); exposed TP comm 0.282 / 0.575 / 1.188 / 2.431 s for TP 4 / 8 / 16 / 32; exposed DP comm falls as hosts get larger.
+- Consistency check: TP 8 / 8 GPUs per host gives 7.723 s, identical to E1 H100 at 400 Gbps (same configuration).
+- **Comparison with the paper (Figure 11):**
+  - Matches: for a fixed TP, more GPUs per host is faster (e.g. TP 8: 7.723 → 7.563 → 7.483 → 7.443 s); TP larger than needed is slower (TP 16 and 32 are worse than TP 8 at every host size).
+  - Differs: **TP 4 is fastest at every host size**, while the paper reports TP 8 as optimal for GPT-3 175B on an 8-GPU host. The paper's caption says TP "should be larger than 4" for GPT-3 175B because of GPU memory. SimAI analytical does not model memory, so TP 4 appears feasible here. If "larger than 4" means TP ≥ 8, TP 4 must be excluded and TP 8 is then the best feasible choice, as in the paper. The caption is ambiguous (TP ≥ 4 vs. TP > 4); report both readings.
+  - The FLOP model keeps GEMM efficiency constant across TP. Real kernels get less efficient as TP shrinks the matrices, so the model probably understates the penalty of large TP.

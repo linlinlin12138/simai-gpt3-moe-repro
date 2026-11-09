@@ -162,3 +162,49 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   - The qualitative conclusion is robust to the efficiency assumption: 100→200 gives about twice the gain of 200→400 at every efficiency.
   - Absolute gains scale with efficiency (faster compute leaves more exposed communication), but even at 0.7 the H100 200→400 gain (5.5%) is far below the paper's 19%. The efficiency assumption alone does not explain the E1 discrepancy; this supports investigating PP overlap and GBS (next).
   - Exposed DP communication is identical (1.281 s at 100 Gbps) at all efficiencies, as expected: it does not depend on compute.
+
+## 2026-11-09 E7 — diagnostic: PP communication exposed (`-pp_o 0`) — **INVALID, SimAI bug**
+
+- Who: A (with AI assistance)
+- Purpose: test hypothesis 1 of the E1 discrepancy (PP traffic hidden by SimAI's default `-pp_o 1`).
+- Repo commit: `bd6b66b` (clean). Versions / patch as E1.
+- Configs: E1 with `-pp_o 0` (H100 and H20, 100/200/400 Gbps).
+- Command: `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E7 --jobs 2`
+- Output: `raw/E7/20261109-161359/<run>/` (kept per the raw-data rule; rows are in `results/summary.csv` with `pp_o = 0`).
+- Result: all six iteration times are **identical to E1** (e.g. H100: 8.684 / 8.043 / 7.723 s), and exposed PP comm is 0.
+- Debugging: `cmd.txt` and the log confirm `-pp_o 0` was passed. In SimAI `a57d765`, `astra-sim/workload/Layer.cc` lines 734–735 compute
+  `Expose_PP_time = 2·vpp·GA·(pp_commsize · GBps / pp_overlap_ratio · 1e9) / FREQ` and then multiply by `(1 − pp_overlap_ratio)`, where `GBps` is the constant 1/2³⁰ (`system/Common.hh`). So:
+  - `-pp_o 0` divides by zero; the non-finite value ends up as 0 → **E7 results are an artefact, not a measurement of exposed PP traffic.**
+  - For any `-pp_o`, exposed PP time does **not depend on `-nic`**: the overlap ratio takes the place of a bandwidth in the formula.
+- Conclusion: in this SimAI analytical version, per-GPU network bandwidth affects collective communication (DP, TP, EP) only; pipeline point-to-point traffic never responds to `-nic`. With PP 8 on 8-GPU hosts, the paper's setup sends PP traffic over the NICs, so this is a structural reason why our bandwidth gains are smaller than the paper's. Report it as a limitation of the analytical mode; do not "fix" it by adding PP time by hand.
+
+## 2026-11-09 E6 — sensitivity of the bandwidth gains to the global batch size
+
+- Who: A (with AI assistance)
+- Purpose: test hypothesis 2 of the E1 discrepancy (DP sync amortized by a large GBS). Sensitivity analysis only; the main configuration stays GBS 1536.
+- Repo commit: `bd6b66b` (clean). Versions / patch as E1.
+- Configs: as E1 (H100 and H20, efficiency 0.5, TP 8, PP 8, 8 GPUs per host), GBS ∈ {128, 256, 512, 1024, 2048} × 100/200/400 Gbps. GBS 1536 is taken from E1.
+- Command: `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E6 --jobs 2`
+- Output: `raw/E6/20261109-161854/<run>/`, rows in `results/summary.csv`
+- Result (gain = t_low / t_high − 1):
+
+| GBS | H100 100→200 | H100 200→400 | H20 100→200 | H20 200→400 |
+|---|---|---|---|---|
+| 128 | 48.4% | 31.9% | 13.5% | 7.2% |
+| 256 | 33.1% | 19.8% | 7.5% | 3.9% |
+| 512 | 20.3% | 11.3% | 3.9% | 2.0% |
+| 1024 | 11.4% | 6.1% | 2.0% | 1.0% |
+| 1536 (E1) | 8.0% | 4.1% | 1.4% | 0.7% |
+| 2048 | 6.1% | 3.2% | 1.0% | 0.5% |
+
+- Observations:
+  - The absolute saving per bandwidth doubling is independent of GBS (0.641 s for 100→200 and 0.320 s for 200→400, for both GPUs): only the once-per-iteration DP sync depends on `-nic`. GBS changes the compute it is amortized over.
+  - 100→200 always gives about twice the gain of 200→400, at every GBS.
+  - The paper's values (H100 200→400: 19%; H20: 11% / 6%) fall between GBS 128 and 256 in our model. **This does not mean the paper used that GBS.** The same effect could come from PP traffic that our analytical mode cannot expose (E7). The main configuration is not changed (CLAUDE.md rule 6).
+- Figures: `plots/fig_gbs.pdf` (gains vs GBS with the paper's values as reference lines and our GBS marked).
+
+## 2026-11-09 Figures for E1, E2, E5, E6
+
+- Command: `python3 scripts/plot.py` (reads `results/summary.csv`; E7 rows are excluded by the per-figure experiment filters).
+- Output: `plots/fig_bandwidth.pdf`, `fig_breakdown.pdf`, `fig_tp.pdf`, `fig_gbs.pdf`, `fig_efficiency.pdf`, `plots/tables.md` (PNG versions are regenerated locally and git-ignored).
+- Every figure carries the footnote "compute: FLOP-model estimate, eff=… (preliminary; not AIOB-measured)". In `fig_tp`, TP 4 is shaded with the note that it may not fit in GPU memory (paper Fig. 11 caption), which SimAI analytical does not model.

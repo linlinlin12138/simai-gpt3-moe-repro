@@ -1,0 +1,21 @@
+train_iter:1
+Emb:
+    time_gpu_max: 13
+    time_gpu_min: 13
+    time_gpu_avg: 13
+atten_total:
+    time_gpu_max: 4527
+    time_gpu_min: 4527
+    time_gpu_avg: 4527
+mlp_total:
+    time_gpu_max: 8358
+    time_gpu_min: 8358
+    time_gpu_avg: 8358
+logit_time:
+    time_gpu_max: 4273
+    time_gpu_min: 4273
+    time_gpu_avg: 4273
+param_time:
+    time_gpu_max: 100
+    time_gpu_min: 100
+    time_gpu_avg: 100

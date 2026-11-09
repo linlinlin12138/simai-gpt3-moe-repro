@@ -1,0 +1,9 @@
+# cwd: repo root
+/usr/local/bin/python3 /home/user/simai-gpt3-moe-repro/scripts/gen_compute.py --model gpt --gpu H20 --efficiency 0.5 --tp 8 --seq_length 2048 --hidden_size 12288 --num_attention_heads 96 --vocab_size 50257 -o /home/user/simai-gpt3-moe-repro/raw/E7/20261109-161359/E7_GPT3_175B_H20_e0p5_tp8_ep1_gps8_gbs1536_bw400_ppo0/compute.txt
+
+# cwd: third_party/aicb
+/usr/local/bin/python3 -m workload_generator.SimAI_training_workload_generator --world_size=1024 --tensor_model_parallel_size=8 --pipeline_model_parallel=8 --global_batch=1536 --micro_batch=1 --num_layers=96 --seq_length=2048 --hidden_size=12288 --num_attention_heads=96 --model_name=E7_GPT3_175B_H20_e0p5_tp8_ep1_gps8_gbs1536_bw400_ppo0 --vocab_size=50257 --max_position_embeddings=2048 --use-distributed-optimizer --aiob_enable --comp_filepath=/home/user/simai-gpt3-moe-repro/raw/E7/20261109-161359/E7_GPT3_175B_H20_e0p5_tp8_ep1_gps8_gbs1536_bw400_ppo0/compute.txt --frame=Megatron
+
+# cwd: third_party/SimAI
+/home/user/simai-gpt3-moe-repro/third_party/SimAI/bin/SimAI_analytical -w /home/user/simai-gpt3-moe-repro/raw/E7/20261109-161359/E7_GPT3_175B_H20_e0p5_tp8_ep1_gps8_gbs1536_bw400_ppo0/workload.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 50 -pp_o 0 -r E7_GPT3_175B_H20_e0p5_tp8_ep1_gps8_gbs1536_bw400_ppo0-
+

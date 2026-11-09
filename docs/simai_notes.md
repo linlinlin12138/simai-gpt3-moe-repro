@@ -47,3 +47,17 @@ If the ratio tables cannot be found, the program throws `std::runtime_error("Fai
 - `--comp_filepath` times are inserted verbatim (×1000, μs → ns) and not rescaled to the target model.
 - The bundled `workload/simAI/model_workload/*_A100.txt` files use the old header format and crash SimAI
   `a57d765` (SIGFPE).
+
+## Pipeline-parallel communication in analytical mode (SimAI `a57d765`)
+
+`astra-sim/workload/Layer.cc` (lines ~504 and ~734):
+
+```
+Expose_PP_time = (2 * vpp * GA * (pp_commsize * GBps / pp_overlap_ratio * 1e9) / FREQ);
+Expose_PP_time *= (1 - pp_overlap_ratio);
+```
+
+- `GBps` is `1.0 / (1024*1024*1024)` (a unit constant), so the "bandwidth" in this formula is `pp_overlap_ratio` itself. Exposed PP time never depends on `-nic`/`-nv`.
+- Default `-pp_o 1` → exposed PP time is exactly 0.
+- `-pp_o 0` → division by zero; the result is reported as 0 (see experiment_log, E7).
+- Consequence for this project: bandwidth sweeps in analytical mode only affect collectives (DP/TP/EP), not PP point-to-point traffic.

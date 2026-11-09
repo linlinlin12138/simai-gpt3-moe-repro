@@ -215,13 +215,16 @@ def main():
     p.add_argument("--exp", nargs="*", default=None, help="subset, e.g. E1 E3")
     p.add_argument("--aicb", default=os.path.join(ROOT, "third_party", "aicb"),
                    help="AICB checkout (default: the pinned submodule)")
+    p.add_argument("--models", nargs="*", default=None,
+                   help="only these model names, e.g. GPT3_175B (default: all)")
     p.add_argument("--jobs", type=int, default=2)
     a = p.parse_args()
     simai = os.path.abspath(a.simai)
     aicb = os.path.abspath(a.aicb)
     prov = provenance(simai, aicb, ensure_aicb_patch(aicb))
     E = experiments()
-    todo = [(e, d) for e in (a.exp or E) for d in E[e]]
+    todo = [(e, d) for e in (a.exp or E) for d in E[e]
+            if a.models is None or d["name"] in a.models]
     print(f"{len(todo)} runs")
     with ThreadPoolExecutor(a.jobs) as ex:
         rows = list(ex.map(lambda t: one(t[0], t[1], simai, aicb, prov), todo))

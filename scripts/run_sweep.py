@@ -2,16 +2,22 @@
 """Run the study's experiment sweeps with AICB + SimAI-Analytical.
 
 For every configuration this script
-  1. writes a FLOP-based compute file (tools/gen_compute.py),
-  2. generates the training workload with AICB,
+  1. writes a FLOP-based compute file (scripts/gen_compute.py),
+  2. generates the training workload with AICB (third_party/aicb, with
+     patches/aicb-per-layer-compute.patch applied automatically),
   3. simulates one iteration with SimAI_analytical,
-  4. copies the raw outputs to results/raw/<exp>/<run>/ and appends a row
-     to results/summary.csv.
+  4. stores everything in raw/<exp>/<YYYYmmdd-HHMMSS>/<run>/ (meta.txt,
+     cmd.txt, compute.txt, workload.txt.gz, EndToEnd.csv, log.txt.gz) and
+     upserts a row in results/summary.csv.
 
-Usage: python3 tools/run_sweep.py --simai ../SimAI [--exp E1 E3] [--jobs 2]
+Usage: python3 scripts/run_sweep.py --simai third_party/SimAI [--exp E1 E2] [--jobs 2]
 """
 import argparse
 import csv
+import datetime
+import hashlib
+import shlex
+import socket
 import glob
 import os
 import shutil
@@ -21,6 +27,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+TS = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")  # one stamp per invocation
+PATCH = os.path.join(ROOT, "patches", "aicb-per-layer-compute.patch")
+PATCH_MARKER = 'current_section.startswith("L_")'
 
 WORLD = 1024
 BWS = [100, 200, 400]          # per-GPU network bandwidth, Gbit/s
@@ -51,8 +60,10 @@ def experiments():
     # E1  Replication of SimAI 5.1: iteration time vs per-GPU bandwidth.
     E["E1"] = [run(GPT175, gpu=g, bw=b) for g in ["H100", "H20"] for b in BWS]
     # E2  Replication of SimAI 5.2: TP size vs host size (TP <= GPUs per host).
+    #     TP 1 and 2 are excluded: the paper notes GPT-3 175B does not fit with TP < 4
+    #     (team decision 2026-11-09). TP must also divide the 96 heads and 1024 GPUs.
     E["E2"] = [run(GPT175, tp=t, gps=g) for g in [8, 16, 32, 64]
-               for t in [1, 2, 4, 8, 16, 32] if t <= g]
+               for t in [4, 8, 16, 32] if t <= g]
     # E3  Update: same bandwidth sweep for the MoE model.
     E["E3"] = [run(DSV2, ep=32, gpu=g, bw=b) for g in ["H100", "H20"] for b in BWS]
     # E4  Update: MoE analogue of E2, EP size vs host size, at each bandwidth.
@@ -82,13 +93,45 @@ def sh(cmd, cwd, log):
         raise RuntimeError(f"command failed ({r.returncode}), see {log}")
 
 
-def one(exp, d, simai):
-    aicb = os.path.join(simai, "aicb")
+def git_rev(path):
+    r = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True)
+    return r.stdout.strip() or "unknown"
+
+
+def ensure_aicb_patch(aicb):
+    """Apply the per-layer compute patch to the AICB checkout (idempotent).
+
+    Without it AICB adds the L_* per-layer times of gen_compute.py into the
+    attention/MLP totals (DeepSeek compute double-counted, ~2.6-3x)."""
+    utils = os.path.join(aicb, "utils", "utils.py")
+    if PATCH_MARKER not in open(utils).read():
+        subprocess.run(["git", "-C", aicb, "apply", PATCH], check=True)
+    if PATCH_MARKER not in open(utils).read():
+        sys.exit(f"AICB patch not applied: {PATCH}")
+    return hashlib.sha256(open(PATCH, "rb").read()).hexdigest()[:12]
+
+
+def provenance(simai, aicb, patch_sha):
+    dirty = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", ".", ":!raw", ":!results"],
+                           capture_output=True, text=True).stdout.strip()
+    return {
+        "timestamp": TS,
+        "host": socket.gethostname(),
+        "repo": git_rev(ROOT) + (" (dirty)" if dirty else ""),
+        "SimAI": git_rev(simai),
+        "SimCCL": git_rev(os.path.join(simai, "SimCCL")),
+        "aicb": git_rev(aicb),
+        "aicb_patch": f"patches/aicb-per-layer-compute.patch sha256:{patch_sha}",
+    }
+
+
+def one(exp, d, simai, aicb, prov):
     rid = run_id(exp, d)
-    out = os.path.join(ROOT, "results", "raw", exp, rid)
+    out = os.path.join(ROOT, "raw", exp, TS, rid)
     os.makedirs(out, exist_ok=True)
     log = os.path.join(out, "log.txt")
     open(log, "w").close()
+    cmds = []
 
     comp = os.path.join(out, "compute.txt")
     c = [sys.executable, os.path.join(HERE, "gen_compute.py"), "--model", d["model"],
@@ -100,6 +143,7 @@ def one(exp, d, simai):
               "--n_shared_expert", str(d["shared"]), "--q_lora_rank", str(d["q_lora"]),
               "--kv_lora_rank", str(d["kv_lora"])]
     sh(c, ROOT, log)
+    cmds.append(("repo root", c))
 
     # Unique model name -> unique AICB output file, safe with --jobs > 1.
     mname = rid
@@ -114,12 +158,18 @@ def one(exp, d, simai):
     if d["model"] == "gpt":
         g += ["--frame=Megatron"]
     else:
+        # AICB asserts "moe must be enabled with sequence parallel". All DeepSeek
+        # runs use TP=1, where sequence parallelism adds no TP communication, so
+        # this does not break comparability with the GPT runs (which have no SP).
+        assert d["tp"] == 1, "DeepSeek runs assume TP=1 (SP is forced on by AICB)"
+        g += ["--enable_sequence_parallel"]
         g += ["--frame=DeepSeek", f"--ffn_hidden_size={d['ffn']}", "--moe_enable",
               "--moe_grouped_gemm", f"--expert_model_parallel_size={d['ep']}",
               f"--num_experts={d['experts']}", f"--moe_router_topk={d['topk']}",
               f"--n_shared_expert={d['shared']}", f"--n_dense_layers={d['dense_layers']}",
               f"--q_lora_rank={d['q_lora']}", f"--kv_lora_rank={d['kv_lora']}", "--swiglu"]
     sh(g, aicb, log)
+    cmds.append(("third_party/aicb", g))
     wl = glob.glob(os.path.join(aicb, "results", "workload", f"*-{mname}-*.txt"))
     assert len(wl) == 1, wl
     workload = os.path.join(out, "workload.txt")
@@ -130,6 +180,7 @@ def one(exp, d, simai):
          "-g_p_s", str(d["gps"]), "-n_p_s", str(d["gps"]), "-nv", str(NVLINK_BUSBW),
          "-nic", f"{nic:g}", "-r", rid + "-"]
     sh(s, simai, log)  # SimAI reads ratio tables relative to its root
+    cmds.append(("third_party/SimAI", s))
     res = os.path.join(simai, "results", rid + "-EndToEnd.csv")
     shutil.move(res, os.path.join(out, "EndToEnd.csv"))
     # keep the workload as evidence, compressed (~10 MB -> <1 MB)
@@ -144,6 +195,15 @@ def one(exp, d, simai):
            "tp": d["tp"], "pp": d["pp"], "ep": d["ep"], "gps": d["gps"], "bw_gbps": d["bw"],
            "gbs": d["gbs"], "seq": d["seq"]}
     row.update({k: int(v) for k, v in zip(keys, vals)})
+    with open(os.path.join(out, "meta.txt"), "w") as f:
+        f.write(f"experiment: {exp}\nrun: {rid}\n")
+        for k, v in prov.items():
+            f.write(f"{k}: {v}\n")
+        for k in ["model", "gpu", "eff", "tp", "pp", "ep", "gps", "bw", "gbs", "seq"]:
+            f.write(f"{k}: {d[k]}\n")
+    with open(os.path.join(out, "cmd.txt"), "w") as f:
+        for cwd, cmd in cmds:
+            f.write(f"# cwd: {cwd}\n{shlex.join(cmd)}\n\n")
     subprocess.run(["gzip", "-f", log], check=True)  # SimAI logs are verbose
     print(f"{rid}: {row['iter_us'] / 1e6:.3f} s", flush=True)
     return row
@@ -153,15 +213,20 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--simai", required=True, help="path to the built SimAI checkout")
     p.add_argument("--exp", nargs="*", default=None, help="subset, e.g. E1 E3")
+    p.add_argument("--aicb", default=os.path.join(ROOT, "third_party", "aicb"),
+                   help="AICB checkout (default: the pinned submodule)")
     p.add_argument("--jobs", type=int, default=2)
     a = p.parse_args()
     simai = os.path.abspath(a.simai)
+    aicb = os.path.abspath(a.aicb)
+    prov = provenance(simai, aicb, ensure_aicb_patch(aicb))
     E = experiments()
     todo = [(e, d) for e in (a.exp or E) for d in E[e]]
     print(f"{len(todo)} runs")
     with ThreadPoolExecutor(a.jobs) as ex:
-        rows = list(ex.map(lambda t: one(t[0], t[1], simai), todo))
+        rows = list(ex.map(lambda t: one(t[0], t[1], simai, aicb, prov), todo))
 
+    os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
     path = os.path.join(ROOT, "results", "summary.csv")
     old = []
     if os.path.exists(path):

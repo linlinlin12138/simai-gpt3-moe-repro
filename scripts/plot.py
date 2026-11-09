@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the report figures and tables from results/summary.csv.
 
-Usage: python3 tools/plot.py            -> results/figures/*.pdf|png, results/tables.md
+Usage: python3 scripts/plot.py          -> plots/*.pdf|png, plots/tables.md
 """
 import os
 
@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "results", "figures")
+OUT = os.path.join(ROOT, "plots")
 # Validated categorical order (blue, orange, aqua, yellow); markers add a
 # second channel so identity never rests on color alone.
 C = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
@@ -28,9 +28,15 @@ plt.rcParams.update({
 SINGLE = (3.4, 2.3)   # one column of the two-column template
 
 
-def save(fig, name):
+def compute_note(d):
+    """Footnote naming the compute-time source actually used by the plotted rows."""
+    effs = ", ".join(f"{e:g}" for e in sorted(d["eff"].unique()))
+    return f"compute: FLOP-model estimate, eff={effs} (preliminary; not AIOB-measured)"
+
+
+def save(fig, name, d):
     fig.tight_layout()
-    fig.text(0.01, 0.005, "compute: FLOP-model estimate, eff=0.5 (preliminary; not AIOB-measured)", fontsize=5.5, color=MUTED)
+    fig.text(0.01, 0.005, compute_note(d), fontsize=5.5, color=MUTED)
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(OUT, f"{name}.{ext}"), bbox_inches="tight")
     plt.close(fig)
@@ -60,7 +66,7 @@ def fig_bandwidth(df, tables):
     ax.set_xlabel("Per-GPU network bandwidth (Gbit/s)")
     ax.set_ylabel("Speedup over 100 Gbit/s")
     ax.legend(loc="upper left")
-    save(fig, "fig_bandwidth")
+    save(fig, "fig_bandwidth", d)
     tables.append("### Iteration time vs per-GPU bandwidth (E1, E3)\n\n"
                   "| Model | GPU | 100G (s) | 200G (s) | 400G (s) | 100→200 gain | 200→400 gain |\n"
                   "|---|---|---|---|---|---|---|\n" + "\n".join(rows) + "\n")
@@ -96,7 +102,7 @@ def fig_breakdown(df, tables):
     handles = [plt.Rectangle((0, 0), 1, 1, color=(C + ["#9a9990"])[j]) for j in range(len(parts))]
     ax.legend(handles, [p[1] for p in parts], ncol=3, loc="lower center",
               bbox_to_anchor=(0.5, 1.0), fontsize=7)
-    save(fig, "fig_breakdown")
+    save(fig, "fig_breakdown", d)
     rows = []
     for _, r in d.sort_values(["model", "bw_gbps"]).iterrows():
         tot = r.iter_us
@@ -129,7 +135,7 @@ def fig_parallel(df, tables, exp, col, xlabel, name):
             ax.set_title(f"{bw} Gbit/s per GPU", color=INK, fontsize=8)
     axes[0][0].set_ylabel("Iteration time (s)")
     axes[0][0].legend()
-    save(fig, name)
+    save(fig, name, d)
     tables.append(f"### {exp}: iteration time (s) by {col.upper()} and host size\n\n"
                   f"| Gbit/s | GPUs/host | {col.upper()}: time (s) | best {col.upper()} |\n"
                   "|---|---|---|---|\n" + "\n".join(rows) + "\n")
@@ -161,7 +167,7 @@ def fig_gbs(df, tables):
             rows.append(f"| {g} | {n} | {g1[n]:.1f}% | {g2[n]:.1f}% |")
     axes[0].set_ylabel("Iteration-time gain (%)")
     axes[0].legend(loc="upper right")
-    save(fig, "fig_gbs")
+    save(fig, "fig_gbs", d)
     tables.append("### GPT-3 175B bandwidth gains vs global batch size (E6 + E1)\n\n"
                   "| GPU | Global batch | 100→200 | 200→400 |\n|---|---|---|---|\n"
                   + "\n".join(rows) + "\n")
@@ -181,7 +187,7 @@ def fig_eff(df, tables):
     ax.set_xlabel("Assumed matmul efficiency (fraction of peak)")
     ax.set_ylabel("Speedup, 100 → 400 Gbit/s")
     ax.legend()
-    save(fig, "fig_efficiency")
+    save(fig, "fig_efficiency", d)
     tables.append("### Sensitivity to the compute-efficiency assumption, H100 (E5)\n\n"
                   "| Model | Efficiency | 100→200 | 200→400 |\n|---|---|---|---|\n"
                   + "\n".join(rows) + "\n")
@@ -203,7 +209,7 @@ def main():
         fig_gbs(df, tables)
     if {"E1", "E3", "E5"} <= have:
         fig_eff(df, tables)
-    with open(os.path.join(ROOT, "results", "tables.md"), "w") as f:
+    with open(os.path.join(OUT, "tables.md"), "w") as f:
         f.write("\n".join(tables))
     print("figures in", OUT)
 

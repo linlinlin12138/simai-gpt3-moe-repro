@@ -39,7 +39,7 @@ Tested environment:
 | Compiler | g++ 13.3 |
 | CMake | 3.28 |
 | make / git | system packages |
-| Python | 3.13 (scripts only for now; AICB workload-generation dependencies are **TODO**) |
+| Python | 3.13, standard library only for AICB workload generation (no torch needed with `--comp_filepath`) and the sweeps; `matplotlib` + `pandas` for `scripts/plot.py` |
 
 The analytical mode needs **no GPU** and no ns-3. Upstream recommends Ubuntu 20.04 + GCC 9.4, but the newer toolchain above builds fine.
 
@@ -98,10 +98,11 @@ Fixed parameters shared by all GPT-3 175B runs. Where the SimAI paper (NSDI'25) 
 | **Global batch size** | **1536** | **Not stated in the SimAI paper.** Taken from Megatron-LM (Narayanan et al., SC'21, Table 1): GPT-3 175B on 1024 GPUs with TP 8 / PP 8 uses batch 1536. Consistent with GPT-3's ~3.2M tokens per batch at seq 2048. |
 | Micro batch size | 1 | Not stated in the SimAI paper; AICB default |
 | Per-GPU network bandwidth | 100 / 200 / 400 Gbps → `-nic` 12.5 / 25 / 50 GB/s | SimAI paper §5.1 (Figure 10) |
-| TP sweep | 4, 8, 16, 32 (PP 8, global batch fixed, so DP and gradient accumulation change with TP) | SimAI paper §5.2 (Figure 11); TP must divide 96 heads and 1024 GPUs |
-| Computation times | AIOB on an RTX PRO 6000 | Deviation: the paper uses H100 / H20 |
+| TP sweep (E2) | TP 4, 8, 16, 32 × 8 / 16 / 32 / 64 GPUs per host (TP ≤ GPUs per host), PP 8, H100 at 400 Gbit/s | SimAI paper §5.2 (Figure 11); TP must divide 96 heads and 1024 GPUs. GPU type and bandwidth for Figure 11 are not stated in the paper; ours |
+| Intra-host NVLink busbw | `-nv 360` GB/s for both H100 and H20 | **Our assumption**, copied from SimAI's own example; not derived from H100/H20 specifications. Affects only intra-host (TP) traffic |
+| Computation times | FLOP model (`scripts/gen_compute.py`): FLOPs / (dense BF16 peak × 0.5); H100 989, H20 148 TFLOPS | **Deviation:** no GPU profiling was possible. Efficiency fixed before the runs (decision in `docs/experiment_log.md`); 0.3 / 0.7 as sensitivity (E5). AIOB profiling scripts exist in `scripts/aiob/` if a GPU becomes available |
 
-Why the global batch size matters: with a fixed global batch, a larger batch means more micro batches per iteration. The once-per-iteration DP gradient sync is amortized over more compute and the pipeline bubble shrinks, so iteration time becomes **less sensitive to network bandwidth**. If time allows, repeat the TP 8 bandwidth sweep with global batch 2048 as a sensitivity check. This needs no new GPU profiling: AIOB kernel times depend on TP, micro batch and sequence length but not on the global batch, so the existing `aiob_comp.txt` can be reused via `--comp_filepath` on CPU.
+Why the global batch size matters: with a fixed global batch, a larger batch means more micro batches per iteration. The once-per-iteration DP gradient sync is amortized over more compute and the pipeline bubble shrinks, so iteration time becomes **less sensitive to network bandwidth**. This is quantified by E6 (global batch 128–2048, see `plots/fig_gbs.pdf`); the main configuration stays at 1536.
 
 ## Running an experiment
 
@@ -111,13 +112,13 @@ Why the global batch size matters: with a fixed global batch, a larger batch mea
 scripts/run_analytical.sh <experiment> <workload file> [SimAI_analytical args...]
 ```
 
-Example (**placeholder** — the workload has not been generated yet):
+This is a low-level wrapper for one pre-generated workload file. The study's experiments (E1–E7) are run with `scripts/run_sweep.py` instead (see [Parameter sweep](#parameter-sweep)), which also generates the workloads. Example with a committed workload (pipeline test; its compute times are not GPT-3 data):
 
 ```bash
-scripts/run_analytical.sh gpt3_175b_tp8_bw200g workloads/gpt3_175b/tp8.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25
+scripts/run_analytical.sh pipeline_test_gpt3_examplecomp_bw200g workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25
 ```
 
-Output goes to `raw/gpt3_175b_tp8_bw200g/<timestamp>/` and contains `cmd.txt`, `meta.txt`, `stdout.log.gz`, `workload.txt` and `results/*-EndToEnd.csv`.
+Output goes to `raw/<experiment>/<timestamp>/` and contains `cmd.txt`, `meta.txt`, `stdout.log.gz`, `workload.txt` and `results/*-EndToEnd.csv`.
 
 Main bandwidth-related `SimAI_analytical` options:
 
@@ -136,11 +137,11 @@ Main bandwidth-related `SimAI_analytical` options:
 
 ### Generating workloads with AICB
 
-**TODO (placeholder)**: use `third_party/aicb` to generate SimAI workloads for GPT-3 175B and a DeepSeek-style MoE at different TP sizes, and put them in `workloads/<model>/`. Commands and model configs will be recorded in `configs/model/`.
+`scripts/run_sweep.py` generates every workload it needs automatically (it calls `python -m workload_generator.SimAI_training_workload_generator` in `third_party/aicb`; the model parameters are defined in `run_sweep.py` and mirrored in `configs/model/*.json`) and stores a gzipped copy of each workload with the run under `raw/`. Nothing has to be generated by hand to reproduce E1–E7.
 
-What we know so far (AICB `23eec3c`):
+Notes on AICB (`23eec3c`):
 
-- Workload generation runs on CPU without torch: `cd third_party/aicb && sh scripts/megatron_workload_with_aiob.sh -m 175 ...`. The output is written to `third_party/aicb/results/workload/`; copy it into `workloads/<model>/` together with a `.gen.md` file recording the exact command.
+- Workload generation runs on CPU without torch. If you call it by hand, the output is written to `third_party/aicb/results/workload/`; copy it into `workloads/<model>/` together with a `.gen.md` file recording the exact command.
 - **Computation times need a GPU.** `--aiob_enable` alone profiles kernels on the local GPU (Hopper required for DeepSeek). Without a GPU, `--comp_filepath <file>` injects per-kernel times from a file **verbatim**; they are not rescaled to the target model. The only bundled file, `workload/aiob_inputs/Example.txt`, is not GPT-3 175B data, so workloads built from it (prefix `examplecomp_`) are for pipeline testing only.
 - To profile on a GPU, follow [scripts/aiob/README.md](scripts/aiob/README.md) (`scripts/aiob/profile_gpt3.sh`).
 - Do not use AICB's `-m 175` preset to change TP: it silently resets TP to 8 (see `docs/simai_notes.md`).

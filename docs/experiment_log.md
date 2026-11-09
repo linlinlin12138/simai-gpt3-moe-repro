@@ -208,3 +208,13 @@ On 2026-11-08 the committer field of the commits below was changed from the team
 - Command: `python3 scripts/plot.py` (reads `results/summary.csv`; E7 rows are excluded by the per-figure experiment filters).
 - Output: `plots/fig_bandwidth.pdf`, `fig_breakdown.pdf`, `fig_tp.pdf`, `fig_gbs.pdf`, `fig_efficiency.pdf`, `plots/tables.md` (PNG versions are regenerated locally and git-ignored).
 - Every figure carries the footnote "compute: FLOP-model estimate, eff=… (preliminary; not AIOB-measured)". In `fig_tp`, TP 4 is shaded with the note that it may not fit in GPU memory (paper Fig. 11 caption), which SimAI analytical does not model.
+
+## 2026-11-09 Note: known limitations of the E1–E6 configuration (not a run)
+
+- Who: A (with AI assistance)
+- These apply to every GPT-3 175B result above and must be stated in the report:
+  1. **Compute times are a FLOP-model estimate** (efficiency 0.5, sensitivity 0.3/0.7 in E5); the model counts GEMM and attention FLOPs only, so it underestimates compute and overstates bandwidth sensitivity.
+  2. **Intra-host NVLink busbw `-nv 360` GB/s** is used for both H100 and H20. It is copied from SimAI's own README example, not derived from the H100/H20 NVLink specifications. It sets the speed of intra-host traffic (the TP collectives, since TP ≤ GPUs per host), so it shifts the exposed TP time in E1/E2 (0.575 s at TP 8). The exposed DP time in E1 halves exactly with each doubling of `-nic`, so the bandwidth trend itself is unaffected. Not swept.
+  3. **Pipeline point-to-point traffic never depends on `-nic`** in SimAI analytical (E7 entry; `docs/simai_notes.md`).
+  4. **GPU memory is not modelled**, so infeasible configurations (TP 4 for GPT-3 175B per the paper's Fig. 11 caption) still produce results (E2 entry).
+  5. **Global batch size 1536 and E2's H100 / 400 Gbit/s** are our choices; the paper states neither (decision entries above; E6 quantifies the GBS effect).

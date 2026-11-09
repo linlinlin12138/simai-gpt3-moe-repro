@@ -169,6 +169,14 @@ python3 scripts/plot.py     # reads results/summary.csv, writes plots/*.pdf|png 
 
 Each figure carries a footnote stating that compute is an estimate until AIOB results replace it.
 
+## Live demo
+
+```bash
+python3 scripts/demo.py
+```
+
+Re-runs the three E1 H100 points (GPT-3 175B, 1024 GPUs, 100 / 200 / 400 Gbit/s; about 20–30 s on 4 cores), prints the iteration-time breakdown and the gains, and checks that every `EndToEnd.csv` is byte-identical to the committed one in `raw/E1/`. Outputs go to a temporary directory; `--keep` also saves them under `raw/demo/<timestamp>/`. Requires a built SimAI (`scripts/build_simai.sh`).
+
 ## Known issues
 
 Upstream issues found at the pinned version; details in [docs/simai_notes.md](docs/simai_notes.md):

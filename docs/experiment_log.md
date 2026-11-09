@@ -83,3 +83,15 @@ On 2026-11-08 the committer field of the commits below was changed from the team
 - Impact: a larger global batch amortizes DP communication and shrinks the pipeline bubble, so it lowers bandwidth sensitivity. This choice must be stated in the report.
 - Follow-up (optional): TP 8 bandwidth sweep with global batch 2048 as a sensitivity check, reusing the AIOB `aiob_comp.txt` via `--comp_filepath` (no GPU needed).
 - Already consistent: `scripts/aiob/profile_gpt3.sh` (GBS=1536) and `workloads/gpt3_175b/examplecomp_tp8_pp8_gbs1536_seq2048.txt`.
+
+## 2026-11-09 Decision: computation-time model and workload flags (not a run; recorded before any formal sweep)
+
+- Who: A (with AI assistance); to be confirmed with B
+- Context: AIOB profiling needs a GPU (`compsci-gpu` queue on the Duke CS cluster). Until measured times exist, and possibly for the final results if no GPU becomes available, computation times come from the FLOP model in `scripts/gen_compute.py` (B): time = FLOPs / (peak BF16 TFLOPS × efficiency).
+- Decisions, fixed **before** looking at any formal sweep result:
+  1. **Main results use efficiency = 0.5.** Rationale: large-model Megatron training reports roughly half of peak (Narayanan et al., SC'21 — exact MFU figure to be verified against the paper before citing).
+  2. **Efficiency 0.3 and 0.7 are sensitivity runs only.** They are never chosen as the headline result, whichever one is closer to the SimAI paper's 19% / 11% / 6%.
+  3. **GPUs modelled: H100 and H20** (the paper's Figure 10 GPUs), using vendor dense BF16 peaks (989 / 148 TFLOPS).
+  4. **Workload flags:** no `--use_flash_attn` for either model. **GPT-3 175B: no `--enable_sequence_parallel`** (matches `scripts/aiob/profile_gpt3.sh` and Megatron-LM's GPT-3 setup). **DeepSeek-V2: `--enable_sequence_parallel` on**, because AICB refuses MoE without it (`AssertionError: moe must be enabled with sequence parallel`, found 2026-11-09 when a no-SP DeepSeek test run failed). All DeepSeek runs use TP = 1, where sequence parallelism adds no TP communication, so the GPT/MoE communication comparison is not affected; `run_sweep.py` asserts TP = 1 for DeepSeek.
+- Labelling: every figure and table built from FLOP-model times must say so (e.g. "compute: FLOP model, eff = 0.5"). Known bias: the model counts only GEMMs/attention FLOPs (no layernorm, softmax, element-wise ops, launch overhead), so it underestimates compute and therefore **overstates** bandwidth sensitivity.
+- If AIOB times on RTX PRO 6000 (or A6000) become available: use them to check the FLOP model on the same GPU (measured vs. modelled per-layer time) and report the comparison. Any recalibrated efficiency must be logged here as a new decision, with the measured data it comes from.

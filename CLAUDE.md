@@ -31,7 +31,8 @@ See `docs/tasks.md` (if present) for the task list and dependency order. Formal 
 
 ## Hard Rules
 
-1. **Never fabricate or alter experimental data.** Every number and curve must come from the output of an actual run. If something cannot be run, say so explicitly; do not fill gaps with estimates. (Violations breach the Duke Community Standard.)
+1. **Never fabricate or alter experimental data.** Every number and curve must come from the output of an actual run. If something cannot be run, say so explicitly; never invent or adjust results to fill gaps. (Violations breach the Duke Community Standard.)
+   - **Allowed exception — declared analytical inputs:** when a measured input is unavailable (e.g. AIOB compute times without a GPU), a documented analytical model may supply it (e.g. `scripts/gen_compute.py`), provided that (a) its parameters are fixed and logged in `docs/experiment_log.md` *before* the formal runs, (b) every figure/table using it is labelled as model-based, (c) a sensitivity analysis over its key parameter is reported, and (d) its known biases are stated in the report. Model parameters must never be tuned to match the paper.
 2. **Every experiment must be reproducible**: record the date, git commit, config file paths, SimAI/AICB versions, run command, and output directory in `docs/experiment_log.md`.
 3. When changing sweep parameters or configurations, update the reproduction steps in the README accordingly.
 4. Do not run `git commit` or `git push` on the user's behalf unless explicitly asked; the commit history must reflect each team member's own work.

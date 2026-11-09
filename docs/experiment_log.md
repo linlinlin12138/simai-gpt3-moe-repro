@@ -141,3 +141,24 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   - Matches: for a fixed TP, more GPUs per host is faster (e.g. TP 8: 7.723 → 7.563 → 7.483 → 7.443 s); TP larger than needed is slower (TP 16 and 32 are worse than TP 8 at every host size).
   - Differs: **TP 4 is fastest at every host size**, while the paper reports TP 8 as optimal for GPT-3 175B on an 8-GPU host. The paper's caption says TP "should be larger than 4" for GPT-3 175B because of GPU memory. SimAI analytical does not model memory, so TP 4 appears feasible here. If "larger than 4" means TP ≥ 8, TP 4 must be excluded and TP 8 is then the best feasible choice, as in the paper. The caption is ambiguous (TP ≥ 4 vs. TP > 4); report both readings.
   - The FLOP model keeps GEMM efficiency constant across TP. Real kernels get less efficient as TP shrinks the matrices, so the model probably understates the penalty of large TP.
+
+## 2026-11-09 E5 (GPT-3 part) — sensitivity of E1 to the assumed compute efficiency
+
+- Who: A (with AI assistance)
+- Purpose: sensitivity analysis required by CLAUDE.md rule 1(c) for the FLOP compute model.
+- Repo commit: `ec52d0d` (clean; adds `--models` to `run_sweep.py`). SimAI / SimCCL / AICB / patch as E1.
+- Configs: as E1 H100 (TP 8, PP 8, 8 GPUs per host, GBS 1536), efficiency 0.3 and 0.7. Efficiency 0.5 is taken from E1 (identical configuration).
+- Command: `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --models GPT3_175B --jobs 2`
+- Output: `raw/E5/20261109-161146/<run>/`, rows in `results/summary.csv`. DeepSeek part of E5 not run (MoE config not final).
+- Result (H100, iteration time in s):
+
+| Efficiency | 100 Gbps | 200 Gbps | 400 Gbps | 100→200 | 200→400 | Ratio of gains | Compute (s) |
+|---|---|---|---|---|---|---|---|
+| 0.3 | 13.235 | 12.594 | 12.274 | 5.1% | 2.6% | 1.95 | 11.307 |
+| 0.5 (E1) | 8.684 | 8.043 | 7.723 | 8.0% | 4.1% | 1.92 | 6.784 |
+| 0.7 | 6.734 | 6.093 | 5.773 | 10.5% | 5.5% | 1.89 | 4.845 |
+
+- Interpretation:
+  - The qualitative conclusion is robust to the efficiency assumption: 100→200 gives about twice the gain of 200→400 at every efficiency.
+  - Absolute gains scale with efficiency (faster compute leaves more exposed communication), but even at 0.7 the H100 200→400 gain (5.5%) is far below the paper's 19%. The efficiency assumption alone does not explain the E1 discrepancy; this supports investigating PP overlap and GBS (next).
+  - Exposed DP communication is identical (1.281 s at 100 Gbps) at all efficiencies, as expected: it does not depend on compute.

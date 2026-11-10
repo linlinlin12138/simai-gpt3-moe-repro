@@ -154,12 +154,12 @@ Sweep driver: `scripts/run_sweep.py`. It generates the compute file (`scripts/ge
 python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 --jobs 2
 ```
 
-Each run writes `raw/<exp>/<YYYYmmdd-HHMMSS>/<run_id>/` (`meta.txt` with repo/SimAI/SimCCL/AICB commits and the AICB patch hash, `cmd.txt` with the exact commands, compute file, gzipped workload, `EndToEnd.csv`, gzipped log) and upserts a row in `results/summary.csv`. Experiments: E1 GPT-3 bandwidth (H100, H20), E2 GPT-3 TP 4/8/16/32 × 8/16/32/64 GPUs per host (TP ≤ GPUs per host; TP 1–2 excluded because 175B does not fit), E3/E4 DeepSeek-V2 analogues, E5 efficiency sensitivity (`--models GPT3_175B` runs only the GPT-3 part), E6 global-batch sensitivity (GBS 128–2048), E7 diagnostic with PP communication exposed (`-pp_o 0` instead of SimAI's default 1; not a main result). Every run or sweep must also be recorded in [docs/experiment_log.md](docs/experiment_log.md).
+Each run writes `raw/<exp>/<YYYYmmdd-HHMMSS>/<run_id>/` (`meta.txt` with repo/SimAI/SimCCL/AICB commits and the AICB patch hash, `cmd.txt` with the exact commands, compute file, gzipped workload, `EndToEnd.csv`, gzipped log) and upserts a row in `results/summary.csv`. Experiments: E1 GPT-3 bandwidth (H100, H20), E2 GPT-3 TP 4/8/16/32 × 8/16/32/64 GPUs per host (TP ≤ GPUs per host; TP 1–2 excluded because 175B does not fit), E3/E4 DeepSeek-V2 analogues, E5 efficiency sensitivity (`--models GPT3_175B` runs only the GPT-3 part), E6 global-batch sensitivity (GBS 128–2048), E7 diagnostic with PP communication exposed (`-pp_o 0` instead of SimAI's default 1; not a main result; invalid, see the experiment log), E8 DeepSeek global-batch sensitivity (E3 at GBS 9216). Every run or sweep must also be recorded in [docs/experiment_log.md](docs/experiment_log.md).
 
 **Status of the inputs (read before quoting numbers):**
 
 - **Compute times are currently estimated** by `scripts/gen_compute.py` (FLOPs / (peak × efficiency), efficiency 0.5 fixed in advance; 0.3 and 0.7 are used only for sensitivity). They are a placeholder until AIOB is profiled on the RTX PRO 6000; results produced with estimated compute are labelled preliminary.
-- **DeepSeek-V2 global batch 2304** is our value and is not yet agreed; DeepSeek sweeps are not formal until it is.
+- **DeepSeek-V2 global batch 2304** for all DeepSeek main results (agreed 2026-11-10; not stated by any paper we replicate). E8 repeats E3 at GBS 9216 as a sensitivity check.
 - The DeepSeek compute file needs the per-layer AICB patch (`patches/aicb-per-layer-compute.patch`, which adds the `L_<layer>` branch to `utils/utils.py`). Without it AICB adds the `L_*` times into the attention and MLP totals, double-counting compute. `run_sweep.py` applies it to `third_party/aicb` automatically (working tree only; the submodule commit stays `23eec3c`) and records its hash in each `meta.txt`.
 
 ### Plotting

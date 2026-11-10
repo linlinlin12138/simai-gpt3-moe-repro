@@ -56,7 +56,8 @@ python3 scripts/plot.py
 | E5 (GPT part) | efficiency 0.3 / 0.7 sensitivity | done |
 | E6 | GBS 128–2048 sensitivity | done |
 | E7 | `-pp_o 0` diagnostic | **invalid** (SimAI divides by `pp_overlap_ratio`); kept in `raw/` |
-| E3, E4, E5 (DeepSeek part) | MoE sweeps | **not run** — B's part; waits for the DeepSeek GBS (2304?) to be agreed |
+| E3, E4, E5 (DeepSeek part) | MoE sweeps, GBS 2304 (agreed 2026-11-10) | **not run** — B's part |
+| E8 | E3 repeated at GBS 9216 (DeepSeek GBS sensitivity), 6 points | **not run** — defined in `run_sweep.py` |
 
 Key findings:
 
@@ -74,7 +75,7 @@ Key findings:
 ## Open tasks
 
 1. Prepare the live demo on the Duke CS cluster login node (`compsci-login-02`, CPU only, no queue): set up GitHub SSH access, `git pull`, init the submodules, `scripts/build_simai.sh`, rehearse `python3 scripts/demo.py`, record a backup video.
-2. Tell B the GPT-3 configuration is final, agree on the DeepSeek GBS, and mention that `run_sweep.py` and `plot.py` were changed (pull first).
+2. DeepSeek GBS is agreed (2304 main, 9216 in E8). B can run E3, E4, E5 (DeepSeek part) and E8; `plot.py` does not plot E8 yet. B's `docs/paper_fig10_check.md` (figure readings of the paper's Fig. 10) is consistent with E6.
 3. Rehearse the full demo with B (≤ 8 min). Presentation: Nov 17 or 19.
 4. Before the final report (Dec 8): verify the Megatron-LM citations (GBS 1536; ~50% of peak), write the method / replication / limitations sections, and write the AI-use statement together.
 5. Optional: AIOB profiling on a GPU (`scripts/aiob/`, `sbatch scripts/aiob/profile_gpt3.sbatch` after `scripts/aiob/cluster_setup.sh`) to calibrate the FLOP model.

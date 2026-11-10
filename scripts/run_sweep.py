@@ -80,6 +80,10 @@ def experiments():
     # E7  Diagnostic for the E1 discrepancy: expose PP point-to-point traffic
     #     (-pp_o 0) instead of SimAI's default full overlap. Not a main result.
     E["E7"] = [run(GPT175, gpu=g, bw=b, pp_o=0) for g in ["H100", "H20"] for b in BWS]
+    # E8  Sensitivity of E3 to the DeepSeek global batch size (team decision
+    #     2026-11-10): main results use GBS 2304; one extra GBS of 9216 (4x).
+    #     DP = 1024 / (TP 1 x PP 4) = 256, so 2304 -> 9 and 9216 -> 36 micro batches.
+    E["E8"] = [run(DSV2, ep=32, gpu=g, gbs=9216, bw=b) for g in ["H100", "H20"] for b in BWS]
     return E
 
 

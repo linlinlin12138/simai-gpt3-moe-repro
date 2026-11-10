@@ -18,5 +18,5 @@
   "n_dense_layers": 1,
   "q_lora_rank": 1536,
   "kv_lora_rank": 512,
-  "note": "global_batch 2304 is OUR value, not yet agreed with teammate; confirm before formal runs."
+  "note": "global_batch 2304 agreed by both team members on 2026-11-10 for all DeepSeek main results; E8 adds GBS 9216 as a sensitivity check of E3."
 }

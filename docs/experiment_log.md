@@ -218,3 +218,13 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   3. **Pipeline point-to-point traffic never depends on `-nic`** in SimAI analytical (E7 entry; `docs/simai_notes.md`).
   4. **GPU memory is not modelled**, so infeasible configurations (TP 4 for GPT-3 175B per the paper's Fig. 11 caption) still produce results (E2 entry).
   5. **Global batch size 1536 and E2's H100 / 400 Gbit/s** are our choices; the paper states neither (decision entries above; E6 quantifies the GBS effect).
+
+## 2026-11-10 Decision: DeepSeek-V2 global batch size (not a run; recorded before any formal MoE sweep)
+
+- Who: A and B (agreed together; written with AI assistance)
+- Decision:
+  1. **All DeepSeek-V2 main results (E3, E4, E5 DeepSeek part) use global batch 2304** (micro batch 1, seq 4096). With 1024 GPUs, TP 1, PP 4 the DP size is 256, so each iteration has 9 micro batches per pipeline.
+  2. **Sensitivity check: E8 = E3 repeated at GBS 9216** (4×; 36 micro batches), H100 and H20 × 100 / 200 / 400 Gbit/s, 6 points. No other GBS values.
+- Why: no paper we replicate states a DeepSeek-V2 training batch size; 2304 was B's proposed value and is now confirmed by both team members. E6 showed that bandwidth sensitivity depends strongly on GBS for GPT-3, so one larger GBS is checked for the MoE model as well.
+- Not changed: GPT-3 main GBS stays 1536. The comparison between GPT-3 and DeepSeek is between their respective main configurations; differences in GBS (and in micro batches per iteration) must be stated when the two are compared.
+- Code: `scripts/run_sweep.py` E8 added in the same commit as this entry; `configs/model/deepseek_v2_236b.json` note updated.

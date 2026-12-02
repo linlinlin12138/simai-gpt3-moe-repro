@@ -19,6 +19,8 @@
 
 % ---- additions to the course template -------------------------------------
 \usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{../plots/}}
@@ -93,19 +95,74 @@ Our study & SimAI replication + MoE update & Dense vs MoE under matched sweeps\\
 %   exposed vs overlapped time; pipeline bubble.
 % - Our code reading: exposed PP time divides by pp_overlap_ratio and never uses -nic
 %   (astra-sim/workload/Layer.cc; docs/simai_notes.md). Times in EndToEnd.csv are microseconds.
-\todo{SimAI analytical model (A)}
+We use SimAI's analytical mode~\cite{simai} at commit \texttt{a57d765}. It takes a \emph{workload
+file} produced by AICB~\cite{aicb}: one line per model layer with the forward, input-gradient and
+weight-gradient compute times, and, for each of these passes, the collective it issues (type, size in
+bytes and parallel group), plus a header with the TP, PP and EP sizes, the number of virtual pipeline
+stages and the number of gradient-accumulation steps (micro batches) per iteration.
+
+For every collective, SimAI computes a communication time as message size divided by a bus bandwidth.
+The bus bandwidth is derived from two parameters: \texttt{-nv}, the intra-host (NVLink) bus bandwidth,
+and \texttt{-nic}, the inter-host (NIC) bus bandwidth, both in GB/s, combined with built-in correction
+tables (\texttt{inputs/ratio/*.csv}) and the number of GPUs and NICs per host. In our GPT-3 runs, SimAI
+reports the bus bandwidth of the data-parallel gradient collectives as exactly the \texttt{-nic}
+value (12.5\,GB/s at 100\,Gbit/s, 50\,GB/s at 400\,Gbit/s), so their time scales inversely with the
+NIC bandwidth; intra-host collectives use \texttt{-nv}. Communication of each type (DP, TP, EP)
+can be declared partially overlapped with compute; we keep SimAI's defaults, which expose all DP, TP
+and EP communication. The iteration time is
+\[
+T = T_{\mathrm{comp}} + T_{\mathrm{exposed\,comm}} + T_{\mathrm{bubble}} + T_{\mathrm{PP}},
+\]
+where the pipeline bubble is scaled by $(PP-1)/(GA \cdot vpp)$ (\texttt{Layer.cc}).
+
+Reading the source, we found that the exposed pipeline-parallel (PP) time is computed as
+$2\,vpp\,GA \cdot \mathit{size} / r \cdot (1-r)$, where $r$ is the PP overlap ratio
+(\texttt{-pp\_o}, default 1). The NIC bandwidth does not appear: in this version of the analytical
+mode, point-to-point pipeline traffic never depends on \texttt{-nic}. With the default $r=1$ it is
+exactly zero, and $r=0$ divides by zero (our diagnostic run E7 returned results identical to the
+default for this reason). Per-GPU bandwidth therefore affects only collective communication. SimAI
+reports all times in $\mu$s; we confirmed the unit with the throughput check in \S\ref{sec:compute}.
 
 \subsection{Pipeline}
 % run_sweep.py: FLOP compute file -> AICB workload -> SimAI -> raw/ + results/summary.csv.
 % Figure: 4-step diagram (mid-demo slide 3). Every run stores commits and exact commands.
-\todo{pipeline + figure (A)}
+For every configuration, \texttt{scripts/run\_sweep.py} (i) writes a compute-time file from the
+model of \S\ref{sec:compute}, (ii) runs AICB's training-workload generator with that file
+(\texttt{--comp\_filepath}), (iii) runs SimAI analytical, and (iv) stores the compute file, the
+workload, SimAI's output, a log, the exact commands and the commits of our repository, SimAI, SimCCL
+and AICB under \texttt{raw/<experiment>/<timestamp>/}, adding one row to a summary table. Everything
+runs on a CPU; one GPT-3 175B configuration takes well under a minute. Every run and every parameter
+decision is recorded in an experiment log, and decisions were logged \emph{before} the runs they
+affect. SimAI is deterministic: re-running a committed configuration reproduces its output byte for
+byte (Appendix~\ref{sec:repro}).
 
-\subsection{Computation-time model}
+While building the pipeline we found and worked around two problems in AICB: its convenience script
+silently resets the TP size to 8 for the GPT-3 175B preset (we call the generator directly and check
+the TP size in every generated workload), and the AICB-bundled GPT-3 workload uses an older format
+that the pinned SimAI version cannot run.
+\todo{pipeline figure (redraw mid-demo slide 3)}
+
+\subsection{Computation-time model}\label{sec:compute}
 % No GPU profiling possible (AIOB needs a GPU). FLOP model: time = FLOPs / (BF16 peak x efficiency),
 % H100 989, H20 148 TFLOPS; efficiency 0.5 fixed BEFORE the runs (experiment log, 2026-11-09);
 % sensitivity 0.3/0.7 (E5); bias: GEMM/attention only -> underestimates compute -> overstates
 % bandwidth sensitivity. Cite Megatron-LM~\cite{megatron} for ~50% of peak (VERIFY the number).
-\todo{compute model (A)}
+AICB measures per-kernel compute times by running the model's layers on a local GPU (its AIOB
+module). We could not obtain GPU time for profiling, so we replace the measurement with a declared
+analytical model: each layer's compute time is its FLOP count divided by the GPU's dense BF16 peak
+times an efficiency factor $\eta$. With micro batch $b$, sequence length $s$, hidden size $h$, TP size
+$t$ and vocabulary $V$, the per-GPU forward FLOPs are $(24bsh^2 + 4bs^2h)/t$ per transformer layer
+and $2bshV/t$ for the output layer. We use 989 and 148 TFLOPS for H100 and H20, and
+$\eta = 0.5$, a value we fixed and logged before any formal run; large-model training with
+Megatron-LM reaches roughly half of peak~\cite{megatron}\todo{verify the exact figure}.
+
+Two checks support the model. First, the throughput implied by our H100 result,
+$6 \cdot 175\mathrm{B} \cdot (1536 \cdot 2048)$ FLOPs over the simulated compute time of 6.784\,s on
+1024 GPUs, is 475 TFLOPS per GPU, i.e.\ 48\% of peak, consistent with $\eta=0.5$. Second, we repeat
+the bandwidth sweep with $\eta = 0.3$ and $0.7$ (E5, \S\ref{sec:gap}). The model counts only GEMM
+and attention FLOPs and ignores element-wise kernels and launch overheads, so it underestimates
+compute time; this makes communication look relatively more important and \emph{overstates}
+bandwidth sensitivity. Every figure built on it is labelled as such.
 
 \subsection{Configurations}
 % GPT-3 (A): README table. From the paper: model, 1024 GPUs, TP 8 / PP 8, 100/200/400 Gbit/s.
@@ -113,7 +170,34 @@ Our study & SimAI replication + MoE update & Dense vs MoE under matched sweeps\\
 % DeepSeek-V2 (B): TP 1, PP 4, EP 32, GBS 2304; sequence parallel forced by AICB (no extra traffic
 % at TP 1); per-layer compute patch (double counting found in review). Justify sweeping EP (E4)
 % instead of TP for DeepSeek.
-\todo{configuration tables (A: GPT-3, B: DeepSeek-V2)}
+Table~\ref{tab:config} lists the GPT-3 175B configuration. Model shape, cluster size, parallelism and
+bandwidths follow the SimAI paper; the paper does not state the global batch size, so we use 1536
+from Megatron-LM's GPT-3 175B setup on 1024 GPUs with TP\,8 and PP\,8~\cite{megatron}\todo{verify
+GBS 1536}. The NVLink bus bandwidth (360\,GB/s) is taken from SimAI's own example and used for both
+GPUs. The paper does not state the GPU type or bandwidth for its TP study; we use H100 at
+400\,Gbit/s. We exclude TP\,1 and 2, which the paper rules out for memory reasons.
+
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}L{0.22\columnwidth}L{0.44\columnwidth}L{0.22\columnwidth}@{}}
+\toprule
+Parameter & Value & Source\\
+\midrule
+Model & 96 layers, $h{=}12288$, 96 heads, seq 2048 & paper\\
+GPUs & 1024; 8 GPUs + 8 NICs per host & paper\\
+Parallelism & TP 8, PP 8, DP 16 & paper\\
+Bandwidth & 100/200/400 Gbit/s ($\texttt{-nic}$ 12.5/25/50 GB/s) & paper\\
+Global / micro batch & 1536 / 1 & Megatron-LM / AICB default\\
+NVLink (\texttt{-nv}) & 360 GB/s & SimAI example\\
+Compute & FLOPs / (peak $\times$ 0.5) & ours (\S\ref{sec:compute})\\
+TP study (E2) & TP 4--32 $\times$ 8--64 GPUs/host, H100, 400\,Gbit/s & ours\\
+\bottomrule
+\end{tabular}
+\caption{GPT-3 175B configuration and where each value comes from.}
+\label{tab:config}
+\end{table}
+
+\todo{DeepSeek-V2 configuration and why EP instead of TP is swept (B)}
 
 % ===========================================================================
 \section{Replication Results}
@@ -151,9 +235,19 @@ GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readin
 \label{fig:breakdown}
 \end{figure}
 
-\todo{bandwidth results text (A)}
+Table~\ref{tab:e1} and Figure~\ref{fig:bandwidth} compare our results with the paper. The
+qualitative finding is reproduced: on H100, going from 100 to 200\,Gbit/s shortens the iteration by
+8.0\%, about twice the 4.1\% of the next doubling (ratio 1.92); on H20 the gains are 1.4\% and 0.7\%
+(ratio 1.99), and H20 profits far less than H100 because its slower compute dominates the iteration.
+The magnitudes, however, are several times smaller than the paper's 19\% (H100, 200$\rightarrow$400)
+and 11\% / 6\% (H20). \textbf{We therefore reproduce the trend but not the size of the effect.}
 
-\subsection{Why the magnitude differs}
+The breakdown in Figure~\ref{fig:breakdown} shows why the returns diminish. Compute (6.784\,s on
+H100), intra-host TP communication (0.575\,s) and the bubble (0.044\,s) do not depend on the NIC.
+Only the data-parallel gradient synchronisation does: it takes 1.281\,s at 100\,Gbit/s and halves with
+every doubling, so the first doubling saves 0.641\,s and the second only 0.320\,s.
+
+\subsection{Why the magnitude differs}\label{sec:gap}
 % Ruling out our own mistakes: SimAI example reproduced (smoke test); unit sanity check
 % (~420 TFLOPS/GPU); determinism (byte-identical re-runs); E2 TP8/8-GPU == E1 point; AICB TP-override
 % bug avoided; DeepSeek double counting fixed.
@@ -174,7 +268,32 @@ GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readin
 \label{fig:eff}
 \end{figure}
 
-\todo{gap analysis (A)}
+\paragraph{Ruling out errors in our setup.} We ran SimAI's bundled example before our own
+workloads; checked the time unit with the throughput estimate of \S\ref{sec:compute}; verified that
+identical configurations in different experiments give identical results (the TP\,8, 8-GPU point of
+E2 equals the corresponding E1 point) and that re-runs are byte-identical; and found and avoided the
+AICB problems described in \S3.2, each of which would have silently changed the workloads.
+
+\paragraph{The efficiency assumption is not the cause.} Faster compute leaves more of the iteration to
+communication, so the gains grow with $\eta$ (Figure~\ref{fig:eff}): 5.1\% / 2.6\% at $\eta=0.3$ and
+10.5\% / 5.5\% at $\eta=0.7$. Even the optimistic value stays far below 19\%, while the ratio between
+the two steps stays between 1.89 and 1.95.
+
+\paragraph{Cause 1: the unstated global batch size.} The DP synchronisation happens once per
+iteration, while compute grows with the number of micro batches. Sweeping the global batch from 128
+to 2048 (E6, Figure~\ref{fig:gbs}) leaves the absolute savings unchanged (0.641\,s and 0.320\,s for
+both GPUs at every batch size) but changes the relative gains by an order of magnitude: on H100 the
+200$\rightarrow$400 gain falls from 31.9\% at GBS 128 to 3.2\% at GBS 2048. Values comparable to the
+paper's appear only between GBS 128 and 256 (H100: 19.8\% at 256; H20: 13.5\% / 7.2\% at 128).
+The paper's iteration times read from its Figure~10 (about 1.7\,s on H100 at 200\,Gbit/s, versus
+8.0\,s in our main configuration and 1.9\,s at GBS 256) point the same way. This is consistent with a
+much smaller batch in the paper but does not establish it, and we keep GBS 1536 as our main
+configuration rather than choosing the value that matches.
+
+\paragraph{Cause 2: pipeline traffic.} With PP\,8 on 8-GPU hosts, every pipeline stage sits on a
+different host, so pipeline messages cross the NICs. As shown in \S3.1, SimAI's analytical mode never
+charges them to the NIC; any benefit of bandwidth for pipeline traffic is missing from our results.
+The packet-level ns-3 mode would model it, but we did not use it.
 
 \subsection{Tensor-parallel size}
 % Matches Fig. 11: bigger hosts faster; too-large TP slower. Differs: TP 4 fastest because
@@ -185,7 +304,19 @@ GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readin
 \label{fig:tp}
 \end{figure}
 
-\todo{TP results text (A)}
+Figure~\ref{fig:tp} reproduces two of the paper's Figure~11 observations for GPT-3 175B: for a given
+TP size, larger hosts are faster (TP\,8: 7.723, 7.563, 7.483 and 7.443\,s for 8, 16, 32 and 64 GPUs
+per host), and a TP size larger than needed is slower, because exposed TP communication grows from
+0.575\,s at TP\,8 to 1.188\,s at TP\,16 and 2.431\,s at TP\,32 while compute stays constant.
+
+One result differs: TP\,4 is the fastest at every host size (7.477\,s on 8-GPU hosts), whereas the
+paper finds TP\,8 optimal for GPT-3 175B on an 8-GPU host. The paper's caption states that TP
+``should be larger than \ldots{} 4 for GPT-3 175B'' because of GPU memory. SimAI's analytical mode
+does not model memory, so it simulates TP\,4 even though, in the paper's reading, the model does not
+fit. If TP\,4 is excluded, TP\,8 is the best feasible choice on 8-GPU hosts, as in the paper; if the
+caption is read as TP\,$\geq$\,4, our result disagrees. Our compute model also keeps the efficiency
+constant across TP sizes, whereas real GEMMs become less efficient as TP shrinks them, so it likely
+understates the cost of large TP.
 
 % ===========================================================================
 \section{Update: DeepSeek-Style MoE}
@@ -239,7 +370,7 @@ GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readin
 
 \clearpage
 \appendix
-\section{Supplementary Material: Reproducing Our Results}
+\section{Supplementary Material: Reproducing Our Results}\label{sec:repro}
 % Course requirement R3 (step-by-step instructions). Copy README "Quick start" and
 % "Reproducing all results"; versions: SimAI a57d765, SimCCL fd7cd57, AICB 23eec3c + patch,
 % requirements.txt; final repository commit / tag; pointer to docs/experiment_log.md.

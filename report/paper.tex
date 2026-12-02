@@ -413,7 +413,62 @@ understates the cost of large TP.
 % A+B. Start from the experiment-log entry "known limitations of the E1-E6 configuration":
 % FLOP-model compute; -nv 360 assumed; PP traffic ignored; memory not modelled; GBS and E2 GPU /
 % bandwidth chosen by us; balanced experts; analytical mode only (no congestion, no ns-3).
-\todo{limitations (A+B)}
+Our study rests on a simulator, a compute-time model and several parameters the paper does not
+report. Table~\ref{tab:limits} lists the main limitations and the direction in which each one biases
+the bandwidth gains we report. They pull in both directions, so we do not interpret our absolute
+gains as predictions for a real cluster. The conclusions we draw rest on the \emph{relative}
+behaviour (the ratio between successive bandwidth steps and the ordering of GPUs, host sizes and TP
+sizes), which stayed stable under every sensitivity check we ran.
+
+\begin{table}[t]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}L{0.42\columnwidth}L{0.17\columnwidth}L{0.29\columnwidth}@{}}
+\toprule
+Limitation & Effect on bandwidth gains & Evidence\\
+\midrule
+Compute from a FLOP model (underestimates compute) & overstates & E5: gains grow with $\eta$, ratio stable\\
+DP/TP/EP communication never overlapped (SimAI defaults) & overstates & all runs use defaults\\
+PP traffic never uses NIC bandwidth & understates & SimAI source; E7\\
+Global batch not stated; ours is 1536 & understates vs.\ smaller batches & E6\\
+NVLink bandwidth assumed (360\,GB/s) & none on the steps; shifts TP time & DP time halves exactly per step\\
+GPU memory not modelled & --- (infeasible configs simulated) & TP\,4 in E2\\
+Analytical mode: no congestion, no fabric topology & unclear & not tested (no ns-3 runs)\\
+Balanced expert load (MoE) & unclear & AICB assumption\\
+\bottomrule
+\end{tabular}
+\caption{Limitations and the direction in which they bias the reported bandwidth gains.}
+\label{tab:limits}
+\end{table}
+
+\paragraph{Compute and overlap.} Our compute times come from a FLOP model rather than from
+measurements (\S\ref{sec:compute}). It ignores element-wise kernels and launch overheads and keeps
+the efficiency constant across kernels and TP sizes. It therefore makes compute too short and
+communication relatively too important. We also keep SimAI's default of exposing all DP, TP and EP
+communication, whereas training frameworks commonly overlap the gradient synchronisation with the
+backward pass. Both choices make the network look more important than it is, which strengthens the
+observation that our gains are already \emph{smaller} than the paper's.
+
+\paragraph{What the analytical mode leaves out.} Pipeline messages never use the NIC bandwidth
+(\S3.1), which removes a bandwidth-sensitive component of the paper's configuration. Bandwidth enters
+only as a bus bandwidth per collective: congestion, the switch topology and oversubscription are not
+modelled, and we did not use SimAI's packet-level ns-3 mode that would capture them. GPU memory is not
+modelled either, so the simulator returns results for configurations that would not fit, such as
+TP\,4 for GPT-3 175B (\S4.3).
+
+\paragraph{Parameters chosen by us.} The paper states neither its global batch size nor the GPU
+type and bandwidth of its TP study. Our choices (GBS 1536 from Megatron-LM; H100 at 400\,Gbit/s) are
+documented and were fixed before the runs, but E6 shows that the global batch alone changes the
+relative gains by an order of magnitude. The NVLink bandwidth of 360\,GB/s comes from SimAI's example,
+not from the H100/H20 specifications; it sets the TP communication time but leaves the per-step
+savings unchanged, because only the DP synchronisation depends on the NIC.
+
+\paragraph{MoE workload.} AICB assumes that tokens are spread evenly across experts. Real routing is
+skewed: some experts receive many more tokens, which makes the all-to-all uneven and lets the most
+loaded GPUs delay every MoE layer. Our MoE results are therefore a balanced-load baseline. Whether
+skew would make bandwidth more or less valuable is not something our setup can measure.
+\todo{B: MoE-specific limitations, e.g.\ sequence parallelism forced by AICB, EP instead of TP sweep,
+balanced-load discussion in the light of the E3/E4 results}
 
 \section{Conclusion}
 % A+B. Replication verdict; explanation of the gap; MoE answer; takeaway for cluster designers.

@@ -218,6 +218,7 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   3. **Pipeline point-to-point traffic never depends on `-nic`** in SimAI analytical (E7 entry; `docs/simai_notes.md`).
   4. **GPU memory is not modelled**, so infeasible configurations (TP 4 for GPT-3 175B per the paper's Fig. 11 caption) still produce results (E2 entry).
   5. **Global batch size 1536 and E2's H100 / 400 Gbit/s** are our choices; the paper states neither (decision entries above; E6 quantifies the GBS effect).
+  6. **No communication overlap** (added 2026-12-02): no run passes `-dp_o`/`-tp_o`/`-ep_o`, so SimAI's defaults (0) expose all DP, TP and EP communication (`AstraParamParse.hh`), while real frameworks usually overlap the gradient synchronisation with the backward pass. This overstates the exposed DP time and hence the bandwidth gains. Checked: no `cmd.txt` under `raw/E*/` contains an overlap option.
 
 ## 2026-11-10 Decision: DeepSeek-V2 global batch size (not a run; recorded before any formal MoE sweep)
 

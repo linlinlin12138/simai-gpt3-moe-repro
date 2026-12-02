@@ -61,3 +61,14 @@ plots/**/*.jpeg
 # ---------- Slurm job logs ----------
 aiob-*.log
 slurm-*.out
+
+# ---------- LaTeX build files (report/) ----------
+report/*.aux
+report/*.log
+report/*.bbl
+report/*.blg
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/paper.pdf

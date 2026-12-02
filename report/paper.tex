@@ -1,0 +1,248 @@
+\frenchspacing
+\documentclass[letterpaper,twocolumn,10pt]{article}
+\usepackage[twoside=true, head=13pt,
+     paperwidth=8.5in, paperheight=11in,
+     includeheadfoot=false, columnsep=2pc,
+     top=1in, bottom=1in, inner=0.75in, outer=0.75in,
+     marginparwidth=2pc,heightrounded]{geometry}
+
+\usepackage{graphicx}
+\usepackage[tt=false, type1=true]{libertine}
+\usepackage{mathptmx}
+\usepackage{amssymb}
+\usepackage[varqu]{zi4}
+\usepackage[T1]{fontenc}
+\usepackage{enumitem}
+% Make caption font different from other fonts
+\usepackage[font={footnotesize},labelfont={footnotesize,bf},textfont={footnotesize,it}]{caption}
+\interfootnotelinepenalty=10000
+
+% ---- additions to the course template -------------------------------------
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../plots/}}
+% Insert a figure from plots/ if it exists; otherwise a visible placeholder
+% (MoE figures appear once E3/E4/E5-DeepSeek/E8 have been run and plot.py re-run).
+\newcommand{\plotfig}[2][\columnwidth]{\IfFileExists{../plots/#2.pdf}%
+  {\includegraphics[width=#1]{#2}}%
+  {\fbox{\parbox[c][1.2in][c]{\dimexpr #1-2\fboxsep-2\fboxrule\relax}{\centering\small\textcolor{red}{Missing \texttt{\detokenize{plots/#2.pdf}}}\\(run the MoE experiments, then \texttt{scripts/plot.py})}}}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% Owners: A = Tianyi (replication), B = Xiaoyu (MoE update). Outline: docs/report_outline.md
+% ---------------------------------------------------------------------------
+
+\title{Revisiting AI Training Cluster Design with SimAI:\\From Dense LLMs to Mixture-of-Experts Models}
+\author{Tianyi Lin \quad Xiaoyu Chen\\Duke University --- CS514/ECE558, Fall 2026}
+\date{}
+
+\begin{document}
+\pagestyle{plain}
+\maketitle
+
+\begin{abstract}
+% A+B. Question; method (SimAI analytical + AICB, GPT-3 175B on 1024 GPUs, then DeepSeek-V2);
+% replication verdict (trend reproduced, magnitude smaller, two identified causes); MoE answer.
+\todo{abstract (A+B), write last}
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+% A [Problem Definition 10%]
+% - Network is a key cost and bottleneck of LLM training; building test clusters is expensive,
+%   so simulators guide host design (SimAI Sec. 5.1: H100 and H20 host design decisions).
+% - Why these results are worth checking: they drove a real capital-expenditure decision
+%   (H20 hosts got 200 Gbit/s); "diminishing returns" is a strong, testable claim.
+% - Why MoE: expert all-to-all is a different traffic pattern from GPT-3's TP/DP collectives.
+% - Contributions: documented replication; root cause of the gap (GBS sensitivity; SimAI analytical
+%   ignores PP traffic); MoE comparison; reproducible artefact (byte-identical re-runs).
+\todo{introduction (A)}
+
+% ===========================================================================
+\section{Background and Related Work}
+% A. Course requirement R1: positioning table with 3-5 related papers + why the results matter.
+% - DP / TP / PP / EP and the traffic each generates (DP sync once per iteration; TP collectives
+%   per layer; PP point-to-point; EP all-to-all per MoE layer).
+\todo{background (A)}
+
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}p{0.22\columnwidth}p{0.33\columnwidth}p{0.35\columnwidth}@{}}
+\toprule
+Work & Main focus & Relationship to our project\\
+\midrule
+SimAI~\cite{simai} & Unified LLM training simulation & Seed paper; we replicate its GPT-3 bandwidth and TP results\\
+ASTRA-sim 2.0~\cite{astrasim2} & Network/system design-space simulation & SimAI's analytical engine builds on ASTRA-sim\\
+vTrain~\cite{vtrain} & Profiling-driven training time and cost & Same question (parallelism trade-offs), different method\\
+Daydream~\cite{daydream} & Trace-based what-if prediction & Performance modelling at kernel granularity\\
+\todo{5th} & \todo{e.g.\ an MoE communication study} & \\
+Our study & SimAI replication + MoE update & Dense vs MoE under matched sweeps\\
+\bottomrule
+\end{tabular}
+\caption{Positioning relative to related work (extended from the proposal).}
+\label{tab:related}
+\end{table}
+
+% ===========================================================================
+\section{Methodology}
+% A (3.1-3.3, GPT-3 part of 3.4), B (DeepSeek part of 3.4) [Technical Approach 20%]
+
+\subsection{How SimAI's analytical mode works}
+% Course requirement R4 (explain the authors' code).
+% - AICB workload: per-layer compute times + collectives (type, size, group).
+% - comm time = size / busbw; busbw from -nv (intra-host) and -nic (inter-host) + ratio tables;
+%   exposed vs overlapped time; pipeline bubble.
+% - Our code reading: exposed PP time divides by pp_overlap_ratio and never uses -nic
+%   (astra-sim/workload/Layer.cc; docs/simai_notes.md). Times in EndToEnd.csv are microseconds.
+\todo{SimAI analytical model (A)}
+
+\subsection{Pipeline}
+% run_sweep.py: FLOP compute file -> AICB workload -> SimAI -> raw/ + results/summary.csv.
+% Figure: 4-step diagram (mid-demo slide 3). Every run stores commits and exact commands.
+\todo{pipeline + figure (A)}
+
+\subsection{Computation-time model}
+% No GPU profiling possible (AIOB needs a GPU). FLOP model: time = FLOPs / (BF16 peak x efficiency),
+% H100 989, H20 148 TFLOPS; efficiency 0.5 fixed BEFORE the runs (experiment log, 2026-11-09);
+% sensitivity 0.3/0.7 (E5); bias: GEMM/attention only -> underestimates compute -> overstates
+% bandwidth sensitivity. Cite Megatron-LM~\cite{megatron} for ~50% of peak (VERIFY the number).
+\todo{compute model (A)}
+
+\subsection{Configurations}
+% GPT-3 (A): README table. From the paper: model, 1024 GPUs, TP 8 / PP 8, 100/200/400 Gbit/s.
+% Ours: GBS 1536 (Megatron-LM, VERIFY), MBS 1, -nv 360, E2 at H100 / 400 Gbit/s.
+% DeepSeek-V2 (B): TP 1, PP 4, EP 32, GBS 2304; sequence parallel forced by AICB (no extra traffic
+% at TP 1); per-layer compute patch (double counting found in review). Justify sweeping EP (E4)
+% instead of TP for DeepSeek.
+\todo{configuration tables (A: GPT-3, B: DeepSeek-V2)}
+
+% ===========================================================================
+\section{Replication Results}
+% A [Implementation 20% + Evaluation 20%]. Course requirement R2.
+
+\subsection{Iteration time vs.\ per-GPU bandwidth}
+% Verdict: trend matches, magnitude does not. Only DP sync depends on -nic (0.641 s, then 0.320 s).
+% H100 100->200 from the paper figure is "read from figure" (docs/paper_fig10_check.md).
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+GPU & Step (Gbit/s) & Ours & Paper (text) & Paper (figure)\\
+\midrule
+H100 & 100$\rightarrow$200 & 8.0\% & --- & $\approx$38\%\\
+H100 & 200$\rightarrow$400 & 4.1\% & 19\% & $\approx$21\%\\
+H20  & 100$\rightarrow$200 & 1.4\% & 11\% & $\approx$12\%\\
+H20  & 200$\rightarrow$400 & 0.7\% & 6\%  & $\approx$6.5\%\\
+\bottomrule
+\end{tabular}
+\caption{Iteration-time gain per bandwidth step, GPT-3 175B on 1024 GPUs (ours: E1, efficiency 0.5,
+GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readings of the paper's Fig.~10.}
+\label{tab:e1}
+\end{table}
+
+\begin{figure}[t]
+\plotfig{fig_bandwidth}
+\caption{Speedup over 100\,Gbit/s per GPU (E1; DeepSeek-V2 curves from E3).}
+\label{fig:bandwidth}
+\end{figure}
+
+\begin{figure}[t]
+\plotfig{fig_breakdown}
+\caption{Iteration-time breakdown on H100: only the communication that crosses hosts shrinks with bandwidth.}
+\label{fig:breakdown}
+\end{figure}
+
+\todo{bandwidth results text (A)}
+
+\subsection{Why the magnitude differs}
+% Ruling out our own mistakes: SimAI example reproduced (smoke test); unit sanity check
+% (~420 TFLOPS/GPU); determinism (byte-identical re-runs); E2 TP8/8-GPU == E1 point; AICB TP-override
+% bug avoided; DeepSeek double counting fixed.
+% Cause 1: global batch not stated -> E6 (Fig. gbs). Paper's numbers fall between GBS 128 and 256 in
+% our model; B's reading of absolute times points the same way. Do NOT claim the paper used it.
+% Cause 2: PP traffic ignored by SimAI analytical (E7 invalid; source code).
+% Not the cause: efficiency (E5: ratio 1.89-1.95; 5.5% even at 0.7).
+\begin{figure*}[t]
+\centering
+\plotfig[0.72\textwidth]{fig_gbs}
+\caption{GPT-3 175B bandwidth gains vs.\ global batch size (E6 + E1); dashed: values stated in the paper.}
+\label{fig:gbs}
+\end{figure*}
+
+\begin{figure}[t]
+\plotfig{fig_efficiency}
+\caption{Sensitivity of the 100$\rightarrow$400\,Gbit/s speedup to the assumed compute efficiency (E5).}
+\label{fig:eff}
+\end{figure}
+
+\todo{gap analysis (A)}
+
+\subsection{Tensor-parallel size}
+% Matches Fig. 11: bigger hosts faster; too-large TP slower. Differs: TP 4 fastest because
+% memory is not modelled; caption "larger than 4" read both ways.
+\begin{figure}[t]
+\plotfig{fig_tp}
+\caption{GPT-3 175B iteration time vs.\ TP size and GPUs per host (E2; H100, 400\,Gbit/s).}
+\label{fig:tp}
+\end{figure}
+
+\todo{TP results text (A)}
+
+% ===========================================================================
+\section{Update: DeepSeek-Style MoE}
+% B [Evaluation 20%]. Course requirement R5.
+% - Expectation, written BEFORE the MoE results: EP all-to-all happens per MoE layer and crosses
+%   hosts, so MoE iteration time should depend more on -nic than GPT-3's once-per-iteration DP sync.
+% - E3 vs E1 (Fig. bandwidth, breakdown); E4 EP x host size (Fig. ep); E8 GBS (Fig. gbs_moe),
+%   confound GPT-3 GBS 1536 (96 micro batches) vs DeepSeek 2304 (9); E5 DeepSeek part.
+% - Answer explicitly: do the same design choices still hold?
+% - Balanced-expert limitation: AICB splits tokens evenly; skew -> uneven all-to-all, stragglers.
+\todo{expectation paragraph (B) --- write before looking at the MoE results}
+
+\begin{figure}[t]
+\plotfig{fig_ep}
+\caption{DeepSeek-V2 iteration time vs.\ EP size and GPUs per host (E4).}
+\label{fig:ep}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\plotfig[0.72\textwidth]{fig_gbs_moe}
+\caption{DeepSeek-V2 bandwidth gains at GBS 2304 (E3) and 9216 (E8).}
+\label{fig:gbsmoe}
+\end{figure*}
+
+\todo{MoE results and discussion (B)}
+
+% ===========================================================================
+\section{Limitations}
+% A+B. Start from the experiment-log entry "known limitations of the E1-E6 configuration":
+% FLOP-model compute; -nv 360 assumed; PP traffic ignored; memory not modelled; GBS and E2 GPU /
+% bandwidth chosen by us; balanced experts; analytical mode only (no congestion, no ns-3).
+\todo{limitations (A+B)}
+
+\section{Conclusion}
+% A+B. Replication verdict; explanation of the gap; MoE answer; takeaway for cluster designers.
+\todo{conclusion (A+B)}
+
+\section*{Team Contributions}
+% A: SimAI setup, replication (E1, E2, E5, E6), root-cause analysis, live demo.
+% B: AICB/DeepSeek workload, sweep and plotting scripts, MoE experiments (E3, E4, E8), paper figure reading.
+\todo{team contributions (A+B)}
+
+\section*{AI-Use Statement}
+% A+B. Tools used and for what (code, debugging, writing help); what the team verified itself;
+% all numbers come from committed runs (raw/, results/summary.csv, docs/experiment_log.md).
+\todo{AI-use statement (A+B)}
+
+\bibliographystyle{plain}
+\bibliography{bibs}
+
+\clearpage
+\appendix
+\section{Supplementary Material: Reproducing Our Results}
+% Course requirement R3 (step-by-step instructions). Copy README "Quick start" and
+% "Reproducing all results"; versions: SimAI a57d765, SimCCL fd7cd57, AICB 23eec3c + patch,
+% requirements.txt; final repository commit / tag; pointer to docs/experiment_log.md.
+\todo{step-by-step instructions (A)}
+
+\end{document}

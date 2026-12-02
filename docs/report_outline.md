@@ -1,6 +1,7 @@
 # Final report outline (due Dec 8)
 
 Template: `docs/514 Project/template.tar.bz2` (two-column, 10 pt; appendix "Supplementary Material").
+LaTeX skeleton: `report/paper.tex` + `report/bibs.bib` (course template preamble, sections with TODOs, figures from `plots/`). Build: `cd report && latexmk -pdf paper.tex`.
 No page limit is stated; aim for about 6–8 pages plus the appendix.
 Owner: **A** = Tianyi (replication), **B** = Xiaoyu (MoE update), **A+B** = joint.
 Rubric weights in brackets. ⚠ marks content that depends on MoE runs not done yet (E3, E4, E5-DeepSeek, E8).

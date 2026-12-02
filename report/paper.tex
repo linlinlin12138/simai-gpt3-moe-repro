@@ -20,6 +20,8 @@
 % ---- additions to the course template -------------------------------------
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
@@ -201,7 +203,8 @@ reports all times in $\mu$s; we confirmed the unit with the throughput check in 
 \subsection{Pipeline}
 % run_sweep.py: FLOP compute file -> AICB workload -> SimAI -> raw/ + results/summary.csv.
 % Figure: 4-step diagram (mid-demo slide 3). Every run stores commits and exact commands.
-For every configuration, \texttt{scripts/run\_sweep.py} (i) writes a compute-time file from the
+Figure~\ref{fig:pipeline} shows our pipeline. For every configuration,
+\texttt{scripts/run\_sweep.py} (i) writes a compute-time file from the
 model of \S\ref{sec:compute}, (ii) runs AICB's training-workload generator with that file
 (\texttt{--comp\_filepath}), (iii) runs SimAI analytical, and (iv) stores the compute file, the
 workload, SimAI's output, a log, the exact commands and the commits of our repository, SimAI, SimCCL
@@ -215,7 +218,42 @@ While building the pipeline we found and worked around two problems in AICB: its
 silently resets the TP size to 8 for the GPT-3 175B preset (we call the generator directly and check
 the TP size in every generated workload), and the AICB-bundled GPT-3 workload uses an older format
 that the pinned SimAI version cannot run.
-\todo{pipeline figure (redraw mid-demo slide 3)}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  stage/.style={draw, rounded corners=2pt, fill=black!4, align=center,
+                minimum height=1.3cm, text width=1.95cm, inner sep=3pt},
+  store/.style={stage, fill=black!12},
+  flow/.style={-{Stealth[length=5pt]}, semithick},
+  side/.style={align=center, font=\scriptsize\itshape, text=black!65},
+  node distance=0.9cm]
+\node[stage] (cfg)  {\textbf{Configuration}\\model, cluster,\\TP/PP/EP, GBS};
+\node[stage, right=of cfg]  (comp) {\textbf{Compute model}\\{\scriptsize FLOPs\,/\,(peak$\,\cdot\,\eta$)}\\\texttt{\scriptsize gen\_compute.py}};
+\node[stage, right=of comp] (aicb) {\textbf{AICB}\\workload generator};
+\node[stage, right=of aicb] (sim)  {\textbf{SimAI}\\analytical mode};
+\node[store, right=of sim]  (raw)  {\textbf{Records}\\\texttt{\scriptsize raw/, meta.txt,}\\\texttt{\scriptsize summary.csv}};
+\node[stage, right=of raw]  (plot) {\textbf{Figures}\\\texttt{\scriptsize plot.py}};
+\draw[flow] (cfg)  -- (comp);
+\draw[flow] (comp) -- node[above, side]{times} (aicb);
+\draw[flow] (aicb) -- node[above, side]{workload} (sim);
+\draw[flow] (sim)  -- node[above, side]{results} (raw);
+\draw[flow] (raw)  -- (plot);
+\node[side, anchor=north] at ([yshift=-4pt]comp.south) {$\eta=0.5$, fixed\\before the runs};
+\node[side, anchor=north] at ([yshift=-4pt]aicb.south) {+ per-layer\\compute patch};
+\node[side, anchor=north] at ([yshift=-4pt]sim.south)  {bandwidth:\\\texttt{-nv}, \texttt{-nic}};
+\node[side, anchor=north] at ([yshift=-4pt]raw.south)  {commits +\\exact commands};
+\draw[densely dashed, black!45, rounded corners=3pt]
+  ([xshift=-6pt, yshift=6pt]comp.north west) rectangle ([xshift=6pt, yshift=-28pt]raw.south east);
+\node[side, anchor=south, font=\scriptsize\upshape, text=black!70]
+  at ([yshift=6pt]$(comp.north west)!0.5!(raw.north east)$) {\texttt{scripts/run\_sweep.py}: one run per configuration, CPU only};
+\end{tikzpicture}
+\caption{Experiment pipeline. \texttt{run\_sweep.py} turns each configuration into a compute file, an
+AICB workload and a SimAI analytical run, and stores all inputs, outputs, commits and commands; every
+figure in this report is drawn from the stored records.}
+\label{fig:pipeline}
+\end{figure*}
 
 \subsection{Computation-time model}\label{sec:compute}
 % No GPU profiling possible (AIOB needs a GPU). FLOP model: time = FLOPs / (BF16 peak x efficiency),

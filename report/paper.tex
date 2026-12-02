@@ -44,7 +44,18 @@
 \begin{abstract}
 % A+B. Question; method (SimAI analytical + AICB, GPT-3 175B on 1024 GPUs, then DeepSeek-V2);
 % replication verdict (trend reproduced, magnitude smaller, two identified causes); MoE answer.
-\todo{abstract (A+B), write last}
+How much network bandwidth should each GPU in an LLM training cluster get? The SimAI paper used its
+simulator to answer this question for GPT-3 175B on 1024 GPUs and reported clearly diminishing
+returns beyond 200\,Gbit/s for the H20 GPU. We replicate this study and SimAI's tensor-parallel (TP)
+study with the open-source SimAI analytical mode and the AICB workload generator, using a declared
+FLOP-based compute model in place of GPU profiling. The qualitative findings hold: the first
+bandwidth doubling yields about twice the gain of the second, H20 benefits far less than H100, and
+larger hosts are faster at a given TP size. The magnitude does not: our H100 gain from 200 to
+400\,Gbit/s is 4.1\%, against 19\% in the paper. We trace the gap to the global batch size, which the
+paper does not state and which changes the relative gains by an order of magnitude, and to the
+analytical mode, which never applies network bandwidth to pipeline-parallel traffic.
+\todo{B: one or two sentences on the DeepSeek-V2 MoE result}
+All runs are scripted and reproduce byte for byte.
 \end{abstract}
 
 % ===========================================================================
@@ -472,17 +483,48 @@ balanced-load discussion in the light of the E3/E4 results}
 
 \section{Conclusion}
 % A+B. Replication verdict; explanation of the gap; MoE answer; takeaway for cluster designers.
-\todo{conclusion (A+B)}
+We replicated SimAI's GPT-3 175B case studies with the released simulator. The paper's qualitative
+conclusions survive: network bandwidth shows diminishing returns (the first doubling gives about
+twice the gain of the second, at every compute efficiency and batch size we tried), slower GPUs gain
+less from it, and larger hosts help at a fixed TP size. The size of the effect does not replicate
+under our documented configuration, and we identified why: the benefit of bandwidth in this
+configuration comes from the once-per-iteration gradient synchronisation, so it depends strongly on
+the global batch size, which the paper does not report; and the analytical mode cannot credit
+bandwidth to pipeline traffic. For anyone using a simulator to size a cluster's network, the
+practical lesson is that the answer depends on the batch size and the parallel layout as much as on
+the GPU, so these must be fixed and reported alongside the result.
+\todo{B: MoE conclusion --- do the same design choices still hold for DeepSeek-V2?}
 
 \section*{Team Contributions}
 % A: SimAI setup, replication (E1, E2, E5, E6), root-cause analysis, live demo.
 % B: AICB/DeepSeek workload, sweep and plotting scripts, MoE experiments (E3, E4, E8), paper figure reading.
-\todo{team contributions (A+B)}
+\textbf{Tianyi Lin} set up the repository, the SimAI analytical build and the run scripts; ran and
+analysed the GPT-3 175B replication (E1, E2, E5 for GPT-3, E6, and the E7 diagnostic); traced the
+discrepancy with the paper to the global batch size and to SimAI's pipeline-traffic model; prepared
+the live demo; and drafted Sections~1--4, 6 and the appendix.
+\textbf{Xiaoyu Chen} wrote the sweep driver, the FLOP compute model and the plotting scripts, the
+model and cluster configurations and the AICB per-layer compute patch; read the paper's Figure~10
+values for comparison; and \todo{B: MoE experiments (E3, E4, E5 for DeepSeek-V2, E8) and Section~5
+--- B to confirm or edit this sentence}.
 
 \section*{AI-Use Statement}
 % A+B. Tools used and for what (code, debugging, writing help); what the team verified itself;
 % all numbers come from committed runs (raw/, results/summary.csv, docs/experiment_log.md).
-\todo{AI-use statement (A+B)}
+Both team members used AI assistants. Every number and figure in this report comes from simulation
+runs committed to our repository and recorded in its experiment log; no result was produced or
+altered by hand, and parameters were fixed before the runs that use them.
+
+\emph{Tianyi Lin} used Claude (Anthropic) through Claude Code for: setting up the repository and the
+SimAI build; writing and debugging scripts (build, single-run, demo, parts of the sweep driver and
+plotting script); reading SimAI's and AICB's source code to locate the problems described in
+\S3.1--3.2; running the sweeps and checking their outputs; writing documentation and experiment-log
+entries; preparing slides; and drafting the text of Sections~1--4, 6 and the appendix. Commits made
+with this assistance are marked as co-authored in the repository history.
+\todo{Tianyi: state what you checked yourself, e.g.\ reviewed each section, re-checked the numbers
+against \texttt{results/summary.csv}, verified the citations, and made the final decisions on the
+experimental configuration}
+
+\todo{Xiaoyu: your AI use (tools and tasks)}
 
 \bibliographystyle{plain}
 \bibliography{bibs}

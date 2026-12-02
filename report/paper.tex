@@ -57,18 +57,79 @@
 % - Why MoE: expert all-to-all is a different traffic pattern from GPT-3's TP/DP collectives.
 % - Contributions: documented replication; root cause of the gap (GBS sensitivity; SimAI analytical
 %   ignores PP traffic); MoE comparison; reproducible artefact (byte-identical re-runs).
-\todo{introduction (A)}
+Training a large language model (LLM) spreads every iteration over hundreds or thousands of GPUs, and
+the network that connects them is one of the most expensive parts of the cluster. How much network
+bandwidth each GPU needs is therefore a design decision with real cost: too little and the GPUs wait
+for gradients and activations; too much and money is spent on NICs and switches that sit idle.
+Building prototype clusters to answer the question is slow and expensive, so operators increasingly
+rely on simulators.
+
+SimAI~\cite{simai}, Alibaba's open-source simulator for large-scale LLM training, was used exactly
+this way. In its case studies (Section~5), the authors simulate GPT-3 175B~\cite{gpt3} on 1024 GPUs
+with 100, 200 and 400\,Gbit/s of network bandwidth per GPU. For H100 hosts, the step from 200 to
+400\,Gbit/s still shortens the iteration by 19\%, which they judged worth its cost; for the slower
+H20, the gains shrink from 11\% (100$\rightarrow$200) to 6\% (200$\rightarrow$400), and Alibaba equipped
+each H20 with 200\,Gbit/s. A second study varies the tensor-parallel (TP) group size and the number
+of GPUs per host. These results directly informed hardware purchases, which makes them worth checking
+independently, and the open-source release of SimAI makes that possible.
+
+We replicate both studies with SimAI's analytical mode and the AICB workload generator~\cite{aicb},
+and then ask whether the conclusions carry over to a Mixture-of-Experts (MoE) model. GPT-3's network
+traffic is dominated by tensor-parallel collectives inside a host and one data-parallel gradient
+synchronisation per iteration; an MoE model such as DeepSeek-V2~\cite{deepseekv2} adds expert-parallel
+all-to-all exchanges in every MoE layer, which can cross hosts and could change how much bandwidth is
+worth buying.
+
+Our contributions are:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item A documented replication of SimAI's GPT-3 175B bandwidth and TP-size studies. The qualitative
+  findings hold: the first bandwidth doubling helps about twice as much as the second, H20 benefits far
+  less than H100, and larger hosts are faster for a given TP size. The size of the bandwidth effect
+  does not: our gains are several times smaller than the paper's.
+\item An explanation of the gap. The gains depend strongly on the global batch size, which the paper
+  does not state, and, as we found in SimAI's source code, the analytical mode never applies network
+  bandwidth to pipeline-parallel traffic. We show that our compute-time estimate does not explain it.
+\item \todo{one sentence on the MoE finding (B)}
+\item A fully scripted artefact: every run records its inputs and software versions, and re-running a
+  configuration reproduces its output byte for byte.
+\end{itemize}
 
 % ===========================================================================
 \section{Background and Related Work}
 % A. Course requirement R1: positioning table with 3-5 related papers + why the results matter.
 % - DP / TP / PP / EP and the traffic each generates (DP sync once per iteration; TP collectives
 %   per layer; PP point-to-point; EP all-to-all per MoE layer).
-\todo{background (A)}
+\paragraph{Parallelism and the traffic it creates.} Large models are trained with several forms of
+parallelism at once, and each produces a different communication pattern. \emph{Data parallelism}
+(DP) replicates the model and synchronises gradients once per iteration (with a distributed
+optimizer, a reduce-scatter followed by an all-gather); its volume is fixed per iteration, however
+many micro batches the iteration contains. \emph{Tensor parallelism} (TP) splits each layer's
+matrices across GPUs and needs collectives in every layer, for every micro batch, in the forward and
+backward pass; it is normally kept inside a host on NVLink. \emph{Pipeline parallelism} (PP) assigns
+consecutive layers to different GPUs and sends activations and gradients point-to-point between
+stages for every micro batch. \emph{Expert parallelism} (EP), used by MoE models, places different
+experts on different GPUs and needs two all-to-all exchanges (dispatch and combine) in every MoE
+layer. Which of these crosses the inter-host network, and how often, determines how much per-GPU
+network bandwidth matters.
+
+\paragraph{Related work.} Table~\ref{tab:related} positions our study. SimAI~\cite{simai} combines
+models of computation (measured kernel times) and communication (analytical or packet-level with
+ns-3) and began from ASTRA-sim~\cite{astrasim2}, which explores network and system design for
+distributed training. vTrain~\cite{vtrain} also predicts LLM training time from profiled operators to
+compare parallelism configurations and cost, and Daydream~\cite{daydream} predicts the effect of
+training optimizations from execution traces. Rather than building a new simulator, we test whether
+specific design conclusions drawn with one of them hold up, and whether they transfer to MoE
+training.
+
+\paragraph{Why these results.} The bandwidth study makes a strong, quantitative claim (diminishing
+returns beyond 200\,Gbit/s for some GPUs) that was used to size real hosts, and the TP study
+questions the common practice of setting the TP size to the number of GPUs per host. Both are cheap
+to re-run with the released code, yet depend on settings the paper does not fully report, which is
+exactly where an independent replication can add information.
 
 \begin{table}[t]
 \centering\footnotesize
-\begin{tabular}{@{}p{0.22\columnwidth}p{0.33\columnwidth}p{0.35\columnwidth}@{}}
+\begin{tabular}{@{}L{0.21\columnwidth}L{0.32\columnwidth}L{0.35\columnwidth}@{}}
 \toprule
 Work & Main focus & Relationship to our project\\
 \midrule
@@ -76,7 +137,10 @@ SimAI~\cite{simai} & Unified LLM training simulation & Seed paper; we replicate 
 ASTRA-sim 2.0~\cite{astrasim2} & Network/system design-space simulation & SimAI's analytical engine builds on ASTRA-sim\\
 vTrain~\cite{vtrain} & Profiling-driven training time and cost & Same question (parallelism trade-offs), different method\\
 Daydream~\cite{daydream} & Trace-based what-if prediction & Performance modelling at kernel granularity\\
-\todo{5th} & \todo{e.g.\ an MoE communication study} & \\
+% Candidates for a 5th row (look up and verify before adding): an MoE training-system paper with an
+% all-to-all study (e.g. DeepSpeed-MoE, Tutel), or Odin (all-to-all congestion control), which the
+% course project description cites for this topic.
+\todo{5th row} & \todo{MoE communication study} & \\
 Our study & SimAI replication + MoE update & Dense vs MoE under matched sweeps\\
 \bottomrule
 \end{tabular}

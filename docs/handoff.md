@@ -41,7 +41,7 @@ python3 scripts/plot.py
 | Item | Value | Source |
 |---|---|---|
 | Model / cluster | 96 layers, hidden 12288, seq 2048; 1024 GPUs; TP 8, PP 8 | SimAI paper |
-| Global batch | 1536 (MBS 1) | not in the paper; Megatron-LM SC'21 (verify the citation) |
+| Global batch | 1536 (MBS 1) | not in the paper; Megatron-LM SC'21 §5.1 and Table 2 (checked 2026-12-02) |
 | Bandwidth | 100 / 200 / 400 Gbit/s → `-nic` 12.5 / 25 / 50 GB/s | paper §5.1 |
 | NVLink | `-nv 360` GB/s | our assumption (SimAI example) |
 | Compute | FLOPs / (BF16 peak × 0.5); H100 989, H20 148 TFLOPS | estimate; no GPU profiling was possible |
@@ -77,5 +77,5 @@ Key findings:
 1. Prepare the live demo on the Duke CS cluster login node (`compsci-login-02`, CPU only, no queue): set up GitHub SSH access, `git pull`, init the submodules, `scripts/build_simai.sh`, rehearse `python3 scripts/demo.py`, record a backup video.
 2. DeepSeek GBS is agreed (2304 main, 9216 in E8). B can run E3, E4, E5 (DeepSeek part) and E8 (commands in README, "Reproducing all results"); `plot.py` draws every MoE figure (code paths tested with fake rows in a scratch copy only, never committed), including `fig_gbs_moe` for E8. After the MoE runs: log them, re-run `scripts/plot.py`, and check the MoE figures visually. B's `docs/paper_fig10_check.md` (figure readings of the paper's Fig. 10) is consistent with E6.
 3. Rehearse the full demo with B (≤ 8 min). Presentation: Nov 17 or 19.
-4. Before the final report (Dec 8): verify the Megatron-LM citations (GBS 1536; ~50% of peak), write the method / replication / limitations sections, and write the AI-use statement together.
+4. Before the final report (Dec 8): write the method / replication / limitations sections, and write the AI-use statement together.
 5. Optional: AIOB profiling on a GPU (`scripts/aiob/`, `sbatch scripts/aiob/profile_gpt3.sbatch` after `scripts/aiob/cluster_setup.sh`) to calibrate the FLOP model.

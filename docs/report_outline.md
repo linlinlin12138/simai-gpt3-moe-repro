@@ -52,7 +52,7 @@ Course requirements for replicate-and-update reports (project description, §2.1
 - Justification + sensitivity (E5) + known bias (underestimates compute → overstates bandwidth sensitivity).
 
 ### 3.4 Configurations — A (GPT-3), B (DeepSeek)
-- GPT-3 table (README "Experiment configuration (GPT-3 175B replication)"): what comes from the paper vs our choices (GBS 1536 from Megatron-LM — **verify citation**; `-nv 360`; E2 at H100 / 400 Gbit/s).
+- GPT-3 table (README "Experiment configuration (GPT-3 175B replication)"): what comes from the paper vs our choices (GBS 1536 from Megatron-LM §5.1 and Table 2 — checked; `-nv 360`; E2 at H100 / 400 Gbit/s).
 - DeepSeek-V2 table (README, MoE section): TP 1, PP 4, EP 32, GBS 2304; sequence parallel forced by AICB; per-layer compute patch (why it was needed: double counting found in review).
 - B: justify sweeping **EP** (E4) instead of TP for DeepSeek (TP 1 throughout) — CLAUDE.md says "TP sweeps"; explain the deviation.
 
@@ -101,7 +101,7 @@ FLOP-model compute (no GPU measurement); `-nv 360` assumed; PP traffic ignored; 
 
 ## References
 
-- SimAI (NSDI'25), ASTRA-sim 2.0, vTrain, Daydream, AICB, Megatron-LM (Narayanan et al., SC'21 — verify GBS 1536 and the ~50%-of-peak figure), DeepSeek-V2, GPT-3.
+- SimAI (NSDI'25), ASTRA-sim 2.0, vTrain, Daydream, AICB, Megatron-LM (Narayanan et al., SC'21; checked 2026-12-02), DeepSeek-V2, GPT-3.
 
 ## Appendix: Supplementary Material (R3)
 

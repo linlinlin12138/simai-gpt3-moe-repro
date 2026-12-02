@@ -229,3 +229,13 @@ On 2026-11-08 the committer field of the commits below was changed from the team
 - Why: no paper we replicate states a DeepSeek-V2 training batch size; 2304 was B's proposed value and is now confirmed by both team members. E6 showed that bandwidth sensitivity depends strongly on GBS for GPT-3, so one larger GBS is checked for the MoE model as well.
 - Not changed: GPT-3 main GBS stays 1536. The comparison between GPT-3 and DeepSeek is between their respective main configurations; differences in GBS (and in micro batches per iteration) must be stated when the two are compared.
 - Code: `scripts/run_sweep.py` E8 added in the same commit as this entry; `configs/model/deepseek_v2_236b.json` note updated.
+
+## 2026-12-02 Correction: Megatron-LM citations (not a run)
+
+- Who: A (with AI assistance), checked against the paper PDF (Narayanan et al., SC'21; copy from microsoft.com, since arXiv is blocked in this environment).
+- The 2026-11-08 GBS decision entry says Megatron-LM's **Table 1** trains GPT-3 175B on 1024 GPUs **with TP 8 / PP 8** using batch 1536. That is **not accurate**:
+  - Table 1 ("Weak-scaling throughput for GPT models ranging from 1 billion to 1 trillion parameters") has no 175B row; the nearest row is 145.6B (TP 8, PP 8, 1536 GPUs, batch 2304, 148 teraFLOP/s, 47%).
+  - Batch 1536 for GPT-3 175B is in §5.1 ("n = 1024 A100 GPUs using batch size 1536, we achieve X = 140 teraFLOP/s per GPU ... the time required to train this model is 34 days") and in Table 2 (ZeRO-3 comparison: 174.6B model, batch 1536; PTD-P model-parallel size 96).
+  - TP 8 / PP 8 comes from the SimAI paper's model table, not from Megatron-LM.
+- The **decision itself stands** (GBS 1536 is Megatron-LM's batch size for GPT-3 175B); only the attribution changes. README, report and handoff are corrected.
+- The 2026-11-09 efficiency entry cites "roughly half of peak": Table 1 reports 43–52% of the A100's 312 teraFLOP/s peak (the paper: "52% of peak device throughput for the largest model, and 44% ... for the smallest model"); 140 teraFLOP/s for GPT-3 175B in §5.1 is 45%. These are end-to-end numbers including communication, so the decision (efficiency 0.5) stands.

@@ -259,15 +259,16 @@ figure in this report is drawn from the stored records.}
 % No GPU profiling possible (AIOB needs a GPU). FLOP model: time = FLOPs / (BF16 peak x efficiency),
 % H100 989, H20 148 TFLOPS; efficiency 0.5 fixed BEFORE the runs (experiment log, 2026-11-09);
 % sensitivity 0.3/0.7 (E5); bias: GEMM/attention only -> underestimates compute -> overstates
-% bandwidth sensitivity. Cite Megatron-LM~\cite{megatron} for ~50% of peak (VERIFY the number).
+% bandwidth sensitivity. Megatron-LM Table 1: 43-52% of A100 peak (312 TFLOPS), verified 2026-12-02.
 AICB measures per-kernel compute times by running the model's layers on a local GPU (its AIOB
 module). We could not obtain GPU time for profiling, so we replace the measurement with a declared
 analytical model: each layer's compute time is its FLOP count divided by the GPU's dense BF16 peak
 times an efficiency factor $\eta$. With micro batch $b$, sequence length $s$, hidden size $h$, TP size
 $t$ and vocabulary $V$, the per-GPU forward FLOPs are $(24bsh^2 + 4bs^2h)/t$ per transformer layer
 and $2bshV/t$ for the output layer. We use 989 and 148 TFLOPS for H100 and H20, and
-$\eta = 0.5$, a value we fixed and logged before any formal run; large-model training with
-Megatron-LM reaches roughly half of peak~\cite{megatron}\todo{verify the exact figure}.
+$\eta = 0.5$, a value we fixed and logged before any formal run. For comparison, Megatron-LM
+trains GPT models of 1.7B to 1T parameters at 43--52\% of the A100's 312\,teraFLOP/s peak, measured
+end to end and thus including communication~\cite{megatron}.
 
 Two checks support the model. First, the throughput implied by our H100 result,
 $6 \cdot 175\mathrm{B} \cdot (1536 \cdot 2048)$ FLOPs over the simulated compute time of 6.784\,s on
@@ -279,14 +280,14 @@ bandwidth sensitivity. Every figure built on it is labelled as such.
 
 \subsection{Configurations}
 % GPT-3 (A): README table. From the paper: model, 1024 GPUs, TP 8 / PP 8, 100/200/400 Gbit/s.
-% Ours: GBS 1536 (Megatron-LM, VERIFY), MBS 1, -nv 360, E2 at H100 / 400 Gbit/s.
+% Ours: GBS 1536 (Megatron-LM Sec. 5.1 + Table 2, verified 2026-12-02), MBS 1, -nv 360, E2 at H100 / 400 Gbit/s.
 % DeepSeek-V2 (B): TP 1, PP 4, EP 32, GBS 2304; sequence parallel forced by AICB (no extra traffic
 % at TP 1); per-layer compute patch (double counting found in review). Justify sweeping EP (E4)
 % instead of TP for DeepSeek.
 Table~\ref{tab:config} lists the GPT-3 175B configuration. Model shape, cluster size, parallelism and
 bandwidths follow the SimAI paper; the paper does not state the global batch size, so we use 1536
-from Megatron-LM's GPT-3 175B setup on 1024 GPUs with TP\,8 and PP\,8~\cite{megatron}\todo{verify
-GBS 1536}. The NVLink bus bandwidth (360\,GB/s) is taken from SimAI's own example and used for both
+from Megatron-LM, which uses this batch size for GPT-3 175B both in its training-time estimate on
+1024 A100 GPUs and in its comparison with ZeRO-3~\cite{megatron}. The NVLink bus bandwidth (360\,GB/s) is taken from SimAI's own example and used for both
 GPUs. The paper does not state the GPU type or bandwidth for its TP study; we use H100 at
 400\,Gbit/s. We exclude TP\,1 and 2, which the paper rules out for memory reasons.
 

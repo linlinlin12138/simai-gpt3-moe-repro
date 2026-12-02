@@ -136,7 +136,7 @@ Fixed parameters shared by all GPT-3 175B runs. Where the SimAI paper (NSDI'25) 
 | Model | 96 layers, hidden 12288, 96 heads, FFN 49152, seq 2048 | SimAI paper, model table (GPT-3 175B row) |
 | GPUs | 1024 | SimAI paper §5.1 (Figure 10) |
 | Baseline parallelism | TP 8, PP 8 (DP 16) | SimAI paper, model table (GPT-3 175B row) |
-| **Global batch size** | **1536** | **Not stated in the SimAI paper.** Taken from Megatron-LM (Narayanan et al., SC'21, Table 1): GPT-3 175B on 1024 GPUs with TP 8 / PP 8 uses batch 1536. Consistent with GPT-3's ~3.2M tokens per batch at seq 2048. |
+| **Global batch size** | **1536** | **Not stated in the SimAI paper.** Taken from Megatron-LM (Narayanan et al., SC'21): its GPT-3 175B training-time estimate on 1024 A100 GPUs (§5.1) and its ZeRO-3 comparison (Table 2) use batch 1536. (TP 8 / PP 8 comes from the SimAI paper, not from Megatron-LM.) Consistent with GPT-3's ~3.2M tokens per batch at seq 2048. |
 | Micro batch size | 1 | Not stated in the SimAI paper; AICB default |
 | Per-GPU network bandwidth | 100 / 200 / 400 Gbps → `-nic` 12.5 / 25 / 50 GB/s | SimAI paper §5.1 (Figure 10) |
 | TP sweep (E2) | TP 4, 8, 16, 32 × 8 / 16 / 32 / 64 GPUs per host (TP ≤ GPUs per host), PP 8, H100 at 400 Gbit/s | SimAI paper §5.2 (Figure 11); TP must divide 96 heads and 1024 GPUs. GPU type and bandwidth for Figure 11 are not stated in the paper; ours |

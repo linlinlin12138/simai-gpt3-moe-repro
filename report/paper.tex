@@ -433,11 +433,90 @@ understates the cost of large TP.
 \bibliography{bibs}
 
 \clearpage
+\onecolumn
 \appendix
 \section{Supplementary Material: Reproducing Our Results}\label{sec:repro}
-% Course requirement R3 (step-by-step instructions). Copy README "Quick start" and
-% "Reproducing all results"; versions: SimAI a57d765, SimCCL fd7cd57, AICB 23eec3c + patch,
-% requirements.txt; final repository commit / tag; pointer to docs/experiment_log.md.
-\todo{step-by-step instructions (A)}
+% Course requirement R3. Kept in sync with README.md ("Quick start", "Reproducing all results").
+
+All code, configurations, raw outputs and the experiment log are in our repository
+\url{https://github.com/linlinlin12138/simai-gpt3-moe-repro}\todo{access for graders: add as
+collaborators or state how the code is submitted}. The steps below reproduce every number and
+figure in this report from scratch; \texttt{README.md} in the repository contains the same steps.
+
+\subsection{Environment}
+Tested on Ubuntu 24.04 (x86\_64) with g++ 13.3, CMake 3.28, make, git and Python 3.13, on a
+4-core machine. No GPU is needed: SimAI's analytical mode runs on a CPU, and compute times come
+from our FLOP model (\S\ref{sec:compute}), so PyTorch is not required.
+
+\subsection{Get the code and build SimAI}
+\begin{verbatim}
+git clone https://github.com/linlinlin12138/simai-gpt3-moe-repro.git
+cd simai-gpt3-moe-repro
+scripts/build_simai.sh        # inits the SimAI and AICB submodules, builds the analytical mode (~1 min)
+scripts/smoke_test.sh         # optional: runs SimAI's bundled example (~12 s)
+\end{verbatim}
+\texttt{build\_simai.sh} initialises only the submodules the analytical mode needs (\texttt{--recursive}
+is not required) and fails loudly if the binary is not produced; SimAI's own build script returns
+success even when compilation fails. The smoke test should end with a summary row whose last field
+(total time) is \texttt{7545619}.
+
+\subsection{Install the Python packages}
+\begin{verbatim}
+pip install -r requirements.txt     # numpy, pandas, matplotlib (pinned versions)
+\end{verbatim}
+
+\subsection{Quick check (about 20 seconds)}
+\begin{verbatim}
+python3 scripts/demo.py
+\end{verbatim}
+This re-runs the three H100 points of E1 (100, 200 and 400\,Gbit/s) and must print
+\texttt{IDENTICAL} three times: each new \texttt{EndToEnd.csv} is byte-identical to the one we
+committed. It writes nothing to the repository.
+
+\subsection{Re-run all experiments}
+\begin{verbatim}
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 E3 E4 E6 E8 --jobs 2
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --jobs 2
+python3 scripts/plot.py
+\end{verbatim}
+For each configuration, \texttt{run\_sweep.py} writes the compute file, generates the AICB workload,
+runs SimAI and stores the results in \texttt{raw/<experiment>/<timestamp>/<run>/}, including
+\texttt{meta.txt} (commits of all components and the run parameters) and \texttt{cmd.txt} (the exact
+commands). It applies \texttt{patches/aicb-per-layer-compute.patch} to the AICB working tree
+automatically. Each run also updates its row in \texttt{results/summary.csv}, from which
+\texttt{plot.py} draws all figures. The GPT-3 experiments (E1, E2, the GPT-3 part of E5, E6) take
+about 30 minutes on 4 cores\todo{runtime of the MoE experiments (B)}. E7 is a diagnostic that turned
+out invalid (\S3.1) and is not needed for any figure.
+
+\subsection{Figures, tables and the experiments behind them}
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Report item & Experiments & File\\
+\midrule
+Table~\ref{tab:e1}, Figure~\ref{fig:bandwidth} (bandwidth) & E1, E3 & \texttt{plots/tables.md}, \texttt{plots/fig\_bandwidth.pdf}\\
+Figure~\ref{fig:breakdown} (time breakdown) & E1, E3 & \texttt{plots/fig\_breakdown.pdf}\\
+Figure~\ref{fig:gbs} (GPT-3 global batch) & E1, E6 & \texttt{plots/fig\_gbs.pdf}\\
+Figure~\ref{fig:eff} (compute efficiency) & E1, E3, E5 & \texttt{plots/fig\_efficiency.pdf}\\
+Figure~\ref{fig:tp} (TP size) & E2 & \texttt{plots/fig\_tp.pdf}\\
+Figure~\ref{fig:ep} (EP size) & E4 & \texttt{plots/fig\_ep.pdf}\\
+Figure~\ref{fig:gbsmoe} (DeepSeek-V2 global batch) & E3, E8 & \texttt{plots/fig\_gbs\_moe.pdf}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Versions and records}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item Our repository: \todo{final commit hash or tag}.
+\item SimAI \texttt{a57d765} (with its SimCCL submodule \texttt{fd7cd57}), AICB \texttt{23eec3c}
+  plus \texttt{patches/aicb-per-layer-compute.patch} (SHA-256 prefix \texttt{0d8b4ca80c44});
+  Python packages as pinned in \texttt{requirements.txt}.
+\item \texttt{docs/experiment\_log.md}: every run (date, commit, command, output directory, result)
+  and every parameter decision, recorded before the runs it affects.
+\item \texttt{docs/simai\_notes.md}: the SimAI and AICB behaviours we found (working-directory
+  dependence, pipeline-traffic formula, AICB TP override).
+\item Optional: \texttt{scripts/aiob/} profiles real compute times with AICB's AIOB on a GPU, which
+  would replace our FLOP model; it was not used for any result in this report.
+\end{itemize}
 
 \end{document}

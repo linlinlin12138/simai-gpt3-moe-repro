@@ -1,6 +1,6 @@
 # Final report outline (due Dec 8)
 
-Template: `docs/514 Project/template.tar.bz2` (two-column, 10 pt; appendix "Supplementary Material").
+Template: the course LaTeX template (two-column, 10 pt; appendix "Supplementary Material"); its preamble is reused unchanged in `report/paper.tex`.
 LaTeX skeleton: `report/paper.tex` + `report/bibs.bib` (course template preamble, sections with TODOs, figures from `plots/`). Build: `cd report && latexmk -pdf paper.tex`.
 No page limit is stated; aim for about 6–8 pages plus the appendix.
 Owner: **A** = Tianyi (replication), **B** = Xiaoyu (MoE update), **A+B** = joint.
@@ -33,7 +33,7 @@ Course requirements for replicate-and-update reports (project description, §2.1
 ## 2. Background and related work — A (≈ ½ page) (R1)
 
 - Data, tensor, pipeline, expert parallelism; which traffic each one generates (DP gradient sync once per iteration; TP collectives per layer; PP point-to-point; EP all-to-all).
-- Positioning table (start from Table 1 of the proposal): SimAI, ASTRA-sim 2.0, vTrain, Daydream, our study. Consider adding one MoE-specific work (e.g. the DeepSeek-V2 paper for the model, or a MoE communication study) to reach 5.
+- Positioning table: SimAI, ASTRA-sim 2.0, vTrain, Daydream, our study (4 related papers, within the required 3–5).
 - One paragraph on why the chosen results are important (R1).
 
 ## 3. Methodology — A, MoE part B [Technical Approach 20%] (≈ 1–1¼ pages)

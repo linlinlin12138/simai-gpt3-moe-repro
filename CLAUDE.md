@@ -10,7 +10,7 @@ Duke CS514/ECE558 (Fall 2026) course project, replicate-and-update type, two-per
 - **Update**: Use AICB (`third_party/aicb`) to generate a DeepSeek-style MoE training workload, repeat the bandwidth and TP sweeps under the **same cluster configuration**, and compare whether the conclusions for dense and MoE models agree.
 - **Known limitation**: AICB assumes tokens are distributed evenly across experts, while real expert load is skewed. MoE results represent a balanced-load baseline only.
 
-Materials are in `docs/`: the proposal, the SimAI paper, and the course project description (the course document must not be redistributed; do not copy it anywhere public).
+Materials are in `docs/`: our proposal (`docs/proposal.pdf`) and the SimAI paper. The course documents (project description, rubric, LaTeX template) are not in the repository and must not be redistributed.
 
 ## Roles
 

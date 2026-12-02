@@ -29,7 +29,7 @@ raw/              raw outputs: raw/<experiment>/<YYYYmmdd-HHMMSS>/<run>/ (see ra
 results/          summary.csv: one row per run, used by plot.py
 plots/            figures (*.pdf tracked; *.png regenerated locally) and tables.md
 workloads/        hand-generated workloads from early pipeline tests (run_sweep.py stores its own under raw/)
-docs/             experiment_log.md (every run and decision), simai_notes.md, paper, course material
+docs/             experiment_log.md (every run and decision), simai_notes.md, SimAI paper, our proposal
 third_party/      SimAI and AICB submodules
 requirements.txt  Python packages
 ```

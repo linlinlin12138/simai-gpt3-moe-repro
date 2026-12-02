@@ -1,6 +1,6 @@
 # Handoff notes (A: SimAI environment + GPT-3 175B replication)
 
-State as of 2026-11-10, repo commit `b13476c`. Read `CLAUDE.md`, `docs/experiment_log.md` and `docs/simai_notes.md` before changing anything.
+State as of 2026-12-02. A fresh clone + build + `scripts/demo.py` reproduces the committed E1 results byte-for-byte (checked 2026-12-02). Read `CLAUDE.md`, `docs/experiment_log.md` and `docs/simai_notes.md` before changing anything.
 
 ## Team and conventions
 
@@ -75,7 +75,7 @@ Key findings:
 ## Open tasks
 
 1. Prepare the live demo on the Duke CS cluster login node (`compsci-login-02`, CPU only, no queue): set up GitHub SSH access, `git pull`, init the submodules, `scripts/build_simai.sh`, rehearse `python3 scripts/demo.py`, record a backup video.
-2. DeepSeek GBS is agreed (2304 main, 9216 in E8). B can run E3, E4, E5 (DeepSeek part) and E8; `plot.py` does not plot E8 yet. B's `docs/paper_fig10_check.md` (figure readings of the paper's Fig. 10) is consistent with E6.
+2. DeepSeek GBS is agreed (2304 main, 9216 in E8). B can run E3, E4, E5 (DeepSeek part) and E8 (commands in README, "Reproducing all results"); `plot.py` draws every MoE figure (code paths tested with fake rows in a scratch copy only, never committed), including `fig_gbs_moe` for E8. After the MoE runs: log them, re-run `scripts/plot.py`, and check the MoE figures visually. B's `docs/paper_fig10_check.md` (figure readings of the paper's Fig. 10) is consistent with E6.
 3. Rehearse the full demo with B (≤ 8 min). Presentation: Nov 17 or 19.
 4. Before the final report (Dec 8): verify the Megatron-LM citations (GBS 1536; ~50% of peak), write the method / replication / limitations sections, and write the AI-use statement together.
 5. Optional: AIOB profiling on a GPU (`scripts/aiob/`, `sbatch scripts/aiob/profile_gpt3.sbatch` after `scripts/aiob/cluster_setup.sh`) to calibrate the FLOP model.

@@ -1,0 +1,5 @@
+# Python packages for the sweeps (AICB workload generation imports numpy) and for scripts/plot.py.
+# Versions used for all committed results (Python 3.13).
+numpy==2.5.3
+pandas==3.0.5
+matplotlib==3.11.2

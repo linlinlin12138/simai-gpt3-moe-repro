@@ -49,20 +49,28 @@ def short(m):
 def fig_bandwidth(df, tables):
     d = df[df.exp.isin(["E1", "E3"])].copy()
     fig, ax = plt.subplots(figsize=SINGLE)
-    rows = []
+    rows, ends = [], []
     for i, ((m, g), s) in enumerate(d.groupby(["model", "gpu"], sort=False)):
         s = s.sort_values("bw_gbps")
         base = s.iter_us.iloc[0]
         sp = base / s.iter_us
         ax.plot(s.bw_gbps, sp, color=C[i], marker=M[i], label=f"{short(m)}, {g}")
-        ax.annotate(f"{sp.iloc[-1]:.2f}x", (s.bw_gbps.iloc[-1], sp.iloc[-1]),
-                    xytext=(4, 0), textcoords="offset points", va="center", color=INK)
+        ends.append([sp.iloc[-1], sp.iloc[-1], s.bw_gbps.iloc[-1], C[i]])
         t = s.iter_us.values / 1e6
         rows.append(f"| {short(m)} | {g} | {t[0]:.2f} | {t[1]:.2f} | {t[2]:.2f} | "
                     f"{(t[0] / t[1] - 1) * 100:.1f}% | {(t[1] / t[2] - 1) * 100:.1f}% |")
+    # end-of-line labels: push apart labels that would overlap (in data units)
+    ends.sort(key=lambda e: e[0])
+    lo, hi = ax.get_ylim()
+    gap = (hi - lo) * 0.06
+    for k in range(1, len(ends)):
+        ends[k][1] = max(ends[k][1], ends[k - 1][1] + gap)
+    for val, ypos, x, col in ends:
+        ax.annotate(f"{val:.2f}x", (x, val), xytext=(x * 1.04, ypos), textcoords="data",
+                    va="center", color=col, fontsize=7)
     ax.set_xscale("log", base=2)
     ax.set_xticks([100, 200, 400], ["100", "200", "400"])
-    ax.set_xlim(85, 520)
+    ax.set_xlim(85, 560)
     ax.set_xlabel("Per-GPU network bandwidth (Gbit/s)")
     ax.set_ylabel("Speedup over 100 Gbit/s")
     ax.legend(loc="upper left")
@@ -145,7 +153,8 @@ def fig_parallel(df, tables, exp, col, xlabel, name):
     if col == "tp":
         axes[0][0].legend(loc="upper left", bbox_to_anchor=(0.33, 1.0), fontsize=6.5)
     else:
-        axes[0][0].legend()
+        h, l = axes[0][0].get_legend_handles_labels()
+        fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=len(l), fontsize=7)
     save(fig, name, d)
     tables.append(f"### {exp}: iteration time (s) by {col.upper()} and host size\n\n"
                   f"| Gbit/s | GPUs/host | {col.upper()}: time (s) | best {col.upper()} |\n"
@@ -210,6 +219,39 @@ def fig_eff(df, tables):
                   + "\n".join(rows) + "\n")
 
 
+def fig_gbs_moe(df, tables):
+    """E8: DeepSeek-V2 bandwidth gains at the main GBS (2304, from E3) vs GBS 9216 (E8)."""
+    d = df[df.exp.isin(["E3", "E8"]) & (df.model == "DeepSeekV2_236B")]
+    gpus = [g for g in ["H100", "H20"] if g in set(d.gpu)]
+    fig, axes = plt.subplots(1, len(gpus), figsize=(SINGLE[0] * 1.5, SINGLE[1]), sharey=True, squeeze=False)
+    rows = []
+    gbs_list = sorted(d.gbs.unique())
+    width = 0.8 / len(gbs_list)
+    for ax, g in zip(axes[0], gpus):
+        p = d[d.gpu == g].pivot_table(index="gbs", columns="bw_gbps", values="iter_us")
+        for j, n in enumerate(gbs_list):
+            g1 = (p.loc[n, 100] / p.loc[n, 200] - 1) * 100
+            g2 = (p.loc[n, 200] / p.loc[n, 400] - 1) * 100
+            xs = [k + (j - (len(gbs_list) - 1) / 2) * width for k in range(2)]
+            label = f"GBS {n}" + (" (main)" if n == 2304 else "")
+            bars = ax.bar(xs, [g1, g2], width=width * 0.95, color=C[j], label=label)
+            for b, v in zip(bars, [g1, g2]):
+                ax.annotate(f"{v:.1f}%", (b.get_x() + b.get_width() / 2, v), xytext=(0, 2),
+                            textcoords="offset points", ha="center", va="bottom", fontsize=6.5, color=INK)
+            rows.append(f"| {g} | {n} | {p.loc[n, 100] / 1e6:.2f} | {p.loc[n, 200] / 1e6:.2f} | "
+                        f"{p.loc[n, 400] / 1e6:.2f} | {g1:.1f}% | {g2:.1f}% |")
+        ax.set_xticks([0, 1], ["100→200", "200→400"])
+        ax.set_xlabel("Bandwidth step (Gbit/s)")
+        ax.set_title(f"DeepSeek-V2, {g}", color=INK, fontsize=8)
+        ax.grid(axis="x", visible=False)
+    axes[0][0].set_ylabel("Iteration-time gain (%)")
+    axes[0][0].legend(loc="upper right")
+    save(fig, "fig_gbs_moe", d)
+    tables.append("### DeepSeek-V2 bandwidth gains vs global batch size (E3 + E8)\n\n"
+                  "| GPU | Global batch | 100G (s) | 200G (s) | 400G (s) | 100→200 | 200→400 |\n"
+                  "|---|---|---|---|---|---|---|\n" + "\n".join(rows) + "\n")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     df = pd.read_csv(os.path.join(ROOT, "results", "summary.csv"))
@@ -226,6 +268,8 @@ def main():
         fig_gbs(df, tables)
     if {"E1", "E5"} <= have:  # adds DeepSeek once E3/E5 MoE rows exist
         fig_eff(df, tables)
+    if {"E3", "E8"} <= have:
+        fig_gbs_moe(df, tables)
     with open(os.path.join(OUT, "tables.md"), "w") as f:
         f.write("\n".join(tables))
     print("figures in", OUT)

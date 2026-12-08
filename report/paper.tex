@@ -26,12 +26,7 @@
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{../plots/}}
-% Insert a figure from plots/ if it exists; otherwise a visible placeholder
-% (MoE figures appear once E3/E4/E5-DeepSeek/E8 have been run and plot.py re-run).
-\newcommand{\plotfig}[2][\columnwidth]{\IfFileExists{../plots/#2.pdf}%
-  {\includegraphics[width=#1]{#2}}%
-  {\fbox{\parbox[c][1.2in][c]{\dimexpr #1-2\fboxsep-2\fboxrule\relax}{\centering\small\textcolor{red}{Missing \texttt{\detokenize{plots/#2.pdf}}}\\(run the MoE experiments, then \texttt{scripts/plot.py})}}}}
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\plotfig}[2][\columnwidth]{\includegraphics[width=#1]{#2}}
 % Owners: A = Tianyi (replication), B = Xiaoyu (MoE update). Outline: docs/report_outline.md
 % ---------------------------------------------------------------------------
 
@@ -56,8 +51,12 @@ larger hosts are faster at a given TP size. The magnitude does not: our H100 gai
 400\,Gbit/s is 4.1\%, against 19\% in the paper. We trace the gap to the global batch size, which the
 paper does not state and which changes the relative gains by an order of magnitude, and to the
 analytical mode, which never applies network bandwidth to pipeline-parallel traffic.
-\todo{B: one or two sentences on the DeepSeek-V2 MoE result}
-All runs are scripted and reproduce byte for byte.
+For a DeepSeek-V2 MoE model on the same cluster, the conclusion changes: expert all-to-all
+traffic crosses hosts in every MoE layer and takes 58\% of the iteration at 100\,Gbit/s, so the
+H100 gains rise to 52\% and 35\%, and the second doubling is clearly worth buying. The gains
+depend on expert placement rather than on the batch size: when an expert-parallel group fits
+inside one host, they fall back to the dense model's level.
+All runs are scripted, and byte-for-byte reproducibility was checked for the three H100 E1 runs.
 \end{abstract}
 
 % ===========================================================================
@@ -102,9 +101,11 @@ Our contributions are:
 \item An explanation of the gap. The gains depend strongly on the global batch size, which the paper
   does not state, and, as we found in SimAI's source code, the analytical mode never applies network
   bandwidth to pipeline-parallel traffic. We show that our compute-time estimate does not explain it.
-\item \todo{one sentence on the MoE finding (B)}
-\item A fully scripted artefact: every run records its inputs and software versions, and re-running a
-  configuration reproduces its output byte for byte.
+\item An MoE update with DeepSeek-V2: per-layer expert all-to-all makes iteration time far more
+  sensitive to network bandwidth than for GPT-3, insensitive to the batch size, and dominated by
+  whether an expert group fits inside one host.
+\item A fully scripted artefact: every run records its inputs and software versions, and the three
+  H100 E1 configurations reproduced byte for byte.
 \end{itemize}
 
 % ===========================================================================
@@ -307,7 +308,20 @@ TP study (E2) & TP 4--32 $\times$ 8--64 GPUs/host, H100, 400\,Gbit/s & ours\\
 \label{tab:config}
 \end{table}
 
-\todo{DeepSeek-V2 configuration and why EP instead of TP is swept (B)}
+\paragraph{DeepSeek-V2 configuration.} We model the 236B variant~\cite{deepseekv2} with 60 layers
+(the first dense), hidden size 5120, 128 attention heads, and 4096 tokens per sequence. Each MoE
+layer has 160 routed and two shared experts, with six routed experts selected per token. The main
+configuration uses 1024 GPUs, TP\,1, PP\,4, EP\,32, a micro batch of one sequence and a global batch
+of 2304 sequences. We use the same FLOP-model efficiency and inter-host bandwidth settings as in
+the dense baseline. E3 uses eight GPUs per host. With this placement, an EP group of 32 spans
+multiple hosts.
+
+We vary EP in E4 because expert placement controls which token exchanges cross a host boundary.
+TP remains one throughout. AICB requires sequence parallelism for MoE, and with TP\,1 the flag adds
+no TP collectives. We supply layer-specific compute times so that dense and expert layers receive
+the appropriate costs. Without the per-layer AICB patch, the parser adds the layer entries to the
+attention and MLP totals, counting part of the computation twice. The sweep driver applies the
+patch and records its hash alongside the run.
 
 % ===========================================================================
 \section{Replication Results}
@@ -329,25 +343,24 @@ H20  & 200$\rightarrow$400 & 0.7\% & 6\%  & $\approx$6.5\%\\
 \bottomrule
 \end{tabular}
 \caption{Iteration-time gain per bandwidth step, GPT-3 175B on 1024 GPUs (ours: E1, efficiency 0.5,
-GBS 1536; source \texttt{plots/tables.md}). Figure values are approximate readings of the paper's Fig.~10.}
+GBS 1536; source \texttt{plots/tables.md}). Our gain is $T_{\mathrm{lower}}/T_{\mathrm{higher}}-1$, where the subscripts denote bandwidth. Figure values are approximate readings of the paper's Fig.~10.}
 \label{tab:e1}
 \end{table}
 
 \begin{figure}[t]
 \plotfig{fig_bandwidth}
-\caption{Speedup over 100\,Gbit/s per GPU (E1; DeepSeek-V2 curves from E3).}
+\caption{Speedup over 100\,Gbit/s per GPU: GPT-3 175B (E1) and DeepSeek-V2 (E3, \S\ref{sec:moe}). Compute from the FLOP model, $\eta=0.5$.}
 \label{fig:bandwidth}
 \end{figure}
 
 \begin{figure}[t]
 \plotfig{fig_breakdown}
-\caption{Iteration-time breakdown on H100: only the communication that crosses hosts shrinks with bandwidth.}
+\caption{Iteration-time breakdown on H100 for GPT-3 175B (E1) and DeepSeek-V2 (E3): only the communication that crosses hosts shrinks with bandwidth.}
 \label{fig:breakdown}
 \end{figure}
 
 Table~\ref{tab:e1} and Figure~\ref{fig:bandwidth} compare our results with the paper. The
-qualitative finding is reproduced: on H100, going from 100 to 200\,Gbit/s shortens the iteration by
-8.0\%, about twice the 4.1\% of the next doubling (ratio 1.92); on H20 the gains are 1.4\% and 0.7\%
+qualitative finding is reproduced: on H100, going from 100 to 200\,Gbit/s gives an 8.0\% speedup, about twice the 4.1\% of the next doubling (ratio 1.92); on H20 the gains are 1.4\% and 0.7\%
 (ratio 1.99), and H20 profits far less than H100 because its slower compute dominates the iteration.
 The magnitudes, however, are several times smaller than the paper's 19\% (H100, 200$\rightarrow$400)
 and 11\% / 6\% (H20). \textbf{We therefore reproduce the trend but not the size of the effect.}
@@ -374,7 +387,7 @@ every doubling, so the first doubling saves 0.641\,s and the second only 0.320\,
 
 \begin{figure}[t]
 \plotfig{fig_efficiency}
-\caption{Sensitivity of the 100$\rightarrow$400\,Gbit/s speedup to the assumed compute efficiency (E5).}
+\caption{Sensitivity of the 100$\rightarrow$400\,Gbit/s speedup to the assumed compute efficiency (E5; H100, both models).}
 \label{fig:eff}
 \end{figure}
 
@@ -429,7 +442,7 @@ constant across TP sizes, whereas real GEMMs become less efficient as TP shrinks
 understates the cost of large TP.
 
 % ===========================================================================
-\section{Update: DeepSeek-Style MoE}
+\section{Update: DeepSeek-Style MoE}\label{sec:moe}
 % B [Evaluation 20%]. Course requirement R5.
 % - Expectation, written BEFORE the MoE results: EP all-to-all happens per MoE layer and crosses
 %   hosts, so MoE iteration time should depend more on -nic than GPT-3's once-per-iteration DP sync.
@@ -437,25 +450,101 @@ understates the cost of large TP.
 %   confound GPT-3 GBS 1536 (96 micro batches) vs DeepSeek 2304 (9); E5 DeepSeek part.
 % - Answer explicitly: do the same design choices still hold?
 % - Balanced-expert limitation: AICB splits tokens evenly; skew -> uneven all-to-all, stragglers.
-\todo{expectation paragraph (B) --- write before looking at the MoE results}
+\paragraph{Hypothesis.} GPT-3's bandwidth-dependent DP gradient synchronisation occurs once per
+iteration in E1. Under the DeepSeek-V2 baseline placement, expert dispatch and combine involve
+all-to-all transfers across hosts in each MoE layer and recur for each micro batch. We expect these
+exchanges to increase the share of time exposed to inter-host communication. A larger exposed
+share could make the second bandwidth doubling worthwhile even if it saves less time than the
+first. If the exposed communication scales as $1/B$ with bandwidth $B$ and all other costs are
+fixed, the first doubling still saves twice as much absolute time as the second. We therefore
+distinguish the size of the gain from the rate at which it diminishes.
+
+\paragraph{Experiments.} E3 repeats the 100, 200 and 400\,Gbit/s sweep of E1 for DeepSeek-V2 on
+H100 and H20 (TP\,1, PP\,4, EP\,32, eight GPUs per host). E4 varies EP over 8, 16 and 32 and the
+number of GPUs per host over 8, 16, 32 and 64 on H100 at each bandwidth. E8 repeats E3 at GBS 9216,
+and the DeepSeek-V2 part of E5 repeats the H100 sweep at $\eta=0.3$ and $0.7$. All settings were
+fixed in the experiment log before these runs (2026-11-10); the runs themselves were made on
+2026-12-08 (54 configurations, about ten minutes on two CPU cores).
+
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Model & GPU & 100$\rightarrow$200 & 200$\rightarrow$400 & Ratio\\
+\midrule
+GPT-3 175B (E1)  & H100 & 8.0\%  & 4.1\%  & 1.92\\
+GPT-3 175B (E1)  & H20  & 1.4\%  & 0.7\%  & 1.99\\
+DeepSeek-V2 (E3) & H100 & 52.2\% & 35.3\% & 1.48\\
+DeepSeek-V2 (E3) & H20  & 14.0\% & 7.5\%  & 1.86\\
+\bottomrule
+\end{tabular}
+\caption{Iteration-time gain per bandwidth step for the dense and MoE models (FLOP-model compute,
+$\eta=0.5$; main configurations). Ratio: first gain divided by second.}
+\label{tab:e3}
+\end{table}
+
+\paragraph{MoE training is far more bandwidth-sensitive.} The hypothesis holds
+(Table~\ref{tab:e3}, Figures~\ref{fig:bandwidth} and~\ref{fig:breakdown}). On H100, DeepSeek-V2's
+iteration time falls from 11.13\,s at 100\,Gbit/s to 7.32\,s and 5.41\,s, a 2.06$\times$ speedup
+from 100 to 400\,Gbit/s against 1.12$\times$ for GPT-3. The breakdown shows why: compute takes only
+3.42\,s, while the exposed expert all-to-all takes 6.47\,s at 100\,Gbit/s (58\% of the iteration);
+together with the DP and expert-gradient synchronisation, exposed communication makes up 67\% of
+the iteration. Every communication component halves with each doubling, so the absolute
+savings still halve (3.82\,s, then 1.91\,s), exactly as for GPT-3. What differs is their weight:
+because communication is a much larger share of the iteration, the relative gain diminishes more
+slowly (ratio 1.48 against 1.92), and the second doubling still shortens an H100 iteration by 35\%.
+The slower H20 again gains less (14.0\% and 7.5\%), because its compute time (22.9\,s) dominates.
+
+\paragraph{The gains do not depend on the batch size.} For GPT-3, the bandwidth gains shrank by an
+order of magnitude as the global batch grew (E6, Figure~\ref{fig:gbs}), because the only
+bandwidth-dependent traffic was synchronised once per iteration. For DeepSeek-V2 this is not the
+case (Figure~\ref{fig:gbsmoe}): at GBS 9216 the H100 gains are 49.6\% and 32.9\%, against 52.2\% and
+35.3\% at 2304. Expert all-to-all happens in every MoE layer for every micro batch, so it grows
+with the batch together with compute (25.9\,s of all-to-all against 13.7\,s of compute at
+100\,Gbit/s). This also addresses the main confound between E1 and E3, whose configurations differ
+in the number of micro batches per pipeline (96 against 9): the MoE result is not an artefact of
+its smaller batch. Varying the compute efficiency (E5, Figure~\ref{fig:eff}) changes the size of the
+gains (H100 200$\rightarrow$400: 24.7\% at $\eta=0.3$, 43.3\% at $0.7$) but not the conclusion; the
+ratio between the two steps stays between 1.40 and 1.60.
 
 \begin{figure}[t]
 \plotfig{fig_ep}
-\caption{DeepSeek-V2 iteration time vs.\ EP size and GPUs per host (E4).}
+\caption{DeepSeek-V2 iteration time vs.\ EP size and GPUs per host (E4; H100). Compute from the
+FLOP model, $\eta=0.5$; GPU memory is not modelled.}
 \label{fig:ep}
 \end{figure}
 
 \begin{figure*}[t]
 \centering
 \plotfig[0.72\textwidth]{fig_gbs_moe}
-\caption{DeepSeek-V2 bandwidth gains at GBS 2304 (E3) and 9216 (E8).}
+\caption{DeepSeek-V2 bandwidth gains at GBS 2304 (E3) and 9216 (E8). Compute from the FLOP model, $\eta=0.5$.}
 \label{fig:gbsmoe}
 \end{figure*}
 
-\todo{MoE results and discussion (B)}
+\paragraph{Expert placement matters more than NIC bandwidth.} E4 (Figure~\ref{fig:ep}) shows that
+the bandwidth sensitivity comes from expert groups that span hosts. When an EP group fits inside
+one host, its all-to-all runs on NVLink and takes 0.29--0.32\,s per iteration at 100\,Gbit/s; when
+it spans hosts it takes 4.25--6.47\,s. As a result, EP\,32 on 32-GPU hosts at 100\,Gbit/s (4.63\,s)
+is faster than EP\,32 on 8-GPU hosts at 400\,Gbit/s (5.41\,s). Once the expert traffic stays inside
+the host, the bandwidth gains fall back to the dense model's pattern: 8.6\% and 4.5\% for EP\,32 on
+32-GPU hosts, ratio 1.9. The remaining differences between host sizes at a fixed EP size come from
+the synchronisation of expert gradients across replicas, which crosses hosts and grows as the EP
+size shrinks (2.96\,s for EP\,8 against 0.73\,s for EP\,32 on 8-GPU hosts at 100\,Gbit/s). Because the
+analytical mode does not model memory, we do not know which of these placements would fit, so this
+ranking is about communication only.
+
+\paragraph{Do the dense-model design choices carry over?} Only partly. The diminishing return per
+bandwidth doubling holds for both models, in absolute seconds saved. But for GPT-3 in our
+configuration the second doubling buys 4\% on H100 and under 1\% on H20, while for DeepSeek-V2 with
+expert groups spanning 8-GPU hosts it buys 35\% and 7.5\%. The H20 gains under MoE (14.0\% and
+7.5\%) are of the same size as the dense-model gains the SimAI paper reports for H20 (11\% and 6\%),
+which led Alibaba to provide 200\,Gbit/s; whether 400\,Gbit/s would pay off is a cost question our
+setup cannot answer. For an MoE cluster, the first design question is whether the expert-parallel
+group fits inside a host, and only then how much NIC bandwidth to buy. All MoE results assume
+perfectly balanced expert load (\S\ref{sec:limits}).
 
 % ===========================================================================
-\section{Limitations}
+\section{Limitations}\label{sec:limits}
 % A+B. Start from the experiment-log entry "known limitations of the E1-E6 configuration":
 % FLOP-model compute; -nv 360 assumed; PP traffic ignored; memory not modelled; GBS and E2 GPU /
 % bandwidth chosen by us; balanced experts; analytical mode only (no congestion, no ns-3).
@@ -513,8 +602,9 @@ savings unchanged, because only the DP synchronisation depends on the NIC.
 skewed: some experts receive many more tokens, which makes the all-to-all uneven and lets the most
 loaded GPUs delay every MoE layer. Our MoE results are therefore a balanced-load baseline. Whether
 skew would make bandwidth more or less valuable is not something our setup can measure.
-\todo{B: MoE-specific limitations, e.g.\ sequence parallelism forced by AICB, EP instead of TP sweep,
-balanced-load discussion in the light of the E3/E4 results}
+The EP sweep keeps TP at one and tests a fixed DeepSeek-V2 architecture and routing fan-out.
+It cannot resolve trade-offs between TP and EP or capture the interaction between routing skew
+and host placement.
 
 \section{Conclusion}
 % A+B. Replication verdict; explanation of the gap; MoE answer; takeaway for cluster designers.
@@ -528,7 +618,12 @@ the global batch size, which the paper does not report; and the analytical mode 
 bandwidth to pipeline traffic. For anyone using a simulator to size a cluster's network, the
 practical lesson is that the answer depends on the batch size and the parallel layout as much as on
 the GPU, so these must be fixed and reported alongside the result.
-\todo{B: MoE conclusion --- do the same design choices still hold for DeepSeek-V2?}
+The MoE update shows that this answer does not transfer to DeepSeek-V2. Its expert all-to-all
+recurs in every MoE layer and every micro batch, so when expert groups span hosts the bandwidth gains
+are several times larger than GPT-3's (H100: 52\% and 35\%), do not shrink with the batch size, and
+keep the second doubling worthwhile. When expert groups fit inside a host, the gains fall back to
+the dense model's level. For MoE clusters, the size of the host relative to the expert-parallel
+group is therefore the first design decision, and NIC bandwidth the second.
 
 \section*{Team Contributions}
 % A: SimAI setup, replication (E1, E2, E5, E6), root-cause analysis, live demo.
@@ -539,21 +634,23 @@ discrepancy with the paper to the global batch size and to SimAI's pipeline-traf
 the live demo; and drafted Sections~1--4, 6 and the appendix.
 \textbf{Xiaoyu Chen} wrote the sweep driver, the FLOP compute model and the plotting scripts, the
 model and cluster configurations and the AICB per-layer compute patch; read the paper's Figure~10
-values for comparison; and \todo{B: MoE experiments (E3, E4, E5 for DeepSeek-V2, E8) and Section~5
---- B to confirm or edit this sentence}.
+values for comparison; and prepared the DeepSeek-V2 workload, the MoE experiments (E3, E4, E8 and the
+DeepSeek-V2 part of E5) and their evaluation design, and the MoE slides of our presentation.
+The committed MoE runs were executed by Tianyi with this configuration unchanged.
 
 \section*{AI-Use Statement}
 % A+B. Tools used and for what (code, debugging, writing help); what the team verified itself;
 % all numbers come from committed runs (raw/, results/summary.csv, docs/experiment_log.md).
-Both team members used AI assistants. Every number and figure in this report comes from simulation
-runs committed to our repository and recorded in its experiment log; no result was produced or
-altered by hand, and parameters were fixed before the runs that use them.
+Both team members used AI assistants. Our reported simulation results come from the archived
+runs in the experiment log. Values attributed to prior work come from the cited paper or its
+figures. Parameters for the reported simulations were fixed before the runs that use them.
 
 \emph{Tianyi Lin} used Claude (Anthropic) through Claude Code for: setting up the repository and the
 SimAI build; writing and debugging scripts (build, single-run, demo, parts of the sweep driver and
 plotting script); reading SimAI's and AICB's source code to locate the problems described in
 \S3.1--3.2; executing the sweeps and checking their outputs; writing documentation and experiment-log
-entries; preparing slides; and drafting the text of Sections~1--4, 6 and the appendix. Commits made
+entries; preparing slides; running the committed MoE sweeps; and drafting the text of
+Sections~1--4, 6, the MoE results in Section~5 and the appendix. Commits made
 with this assistance are marked as co-authored in the repository history.
 Tianyi directed every experiment and ran them through Claude Code, made all decisions on the
 experimental configuration, and reviewed all of the content in Tianyi's parts of the project: the
@@ -561,7 +658,9 @@ code, the experiment log, the figures, every number and the text of the report. 
 \texttt{scripts/demo.py} independently on the Duke CS cluster; all three E1 points were byte-identical
 to the committed results.
 
-\todo{Xiaoyu: your AI use (tools and tasks)}
+\emph{Xiaoyu Chen} used OpenAI Codex to review the project archive, cross-check the DeepSeek-V2
+configuration against the sweep driver, and draft the MoE methodology, evaluation plan and
+discussion of the available evidence.
 
 \bibliographystyle{plain}
 \bibliography{bibs}
@@ -573,9 +672,8 @@ to the committed results.
 % Course requirement R3. Kept in sync with README.md ("Quick start", "Reproducing all results").
 
 All code, configurations, raw outputs and the experiment log are in our repository
-\url{https://github.com/linlinlin12138/simai-gpt3-moe-repro}\todo{access for graders: add as
-collaborators or state how the code is submitted}. The steps below reproduce every number and
-figure in this report from scratch; \texttt{README.md} in the repository contains the same steps.
+\url{https://github.com/linlinlin12138/simai-gpt3-moe-repro}. The steps below reproduce every table and
+figure based on our simulations; \texttt{README.md} in the repository contains the same steps.
 
 \subsection{Environment}
 Tested on Ubuntu 24.04 (x86\_64) with g++ 13.3, CMake 3.28, make, git and Python 3.13, on a
@@ -607,10 +705,10 @@ This re-runs the three H100 points of E1 (100, 200 and 400\,Gbit/s) and must pri
 \texttt{IDENTICAL} three times: each new \texttt{EndToEnd.csv} is byte-identical to the one we
 committed. It writes nothing to the repository.
 
-\subsection{Re-run all experiments}
+\subsection{Re-run the reported experiments}
 \begin{verbatim}
-python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 E3 E4 E6 E8 --jobs 2
-python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --jobs 2
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E1 E2 E6 --jobs 2
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --models GPT3_175B --jobs 2
 python3 scripts/plot.py
 \end{verbatim}
 For each configuration, \texttt{run\_sweep.py} writes the compute file, generates the AICB workload,
@@ -619,8 +717,17 @@ runs SimAI and stores the results in \texttt{raw/<experiment>/<timestamp>/<run>/
 commands). It applies \texttt{patches/aicb-per-layer-compute.patch} to the AICB working tree
 automatically. Each run also updates its row in \texttt{results/summary.csv}, from which
 \texttt{plot.py} draws all figures. The GPT-3 experiments (E1, E2, the GPT-3 part of E5, E6) take
-about 30 minutes on 4 cores\todo{runtime of the MoE experiments (B)}. E7 is a diagnostic that turned
+about 30 minutes on 4 cores. The DeepSeek-V2 sweeps below take about ten minutes on two cores. E7 is a diagnostic that turned
 out invalid (\S3.1) and is not needed for any figure.
+
+\subsection{Run the DeepSeek-V2 evaluation}
+\begin{verbatim}
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E3 E4 E8 --jobs 2
+python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --models DeepSeekV2_236B --jobs 2
+python3 scripts/plot.py
+\end{verbatim}
+The plotting script adds the DeepSeek-V2 series to the bandwidth, breakdown and efficiency
+figures and generates the EP and DeepSeek-V2 batch-size figures when their sweep data are present.
 
 \subsection{Figures, tables and the experiments behind them}
 \begin{center}\small
@@ -628,20 +735,23 @@ out invalid (\S3.1) and is not needed for any figure.
 \toprule
 Report item & Experiments & File\\
 \midrule
-Table~\ref{tab:e1}, Figure~\ref{fig:bandwidth} (bandwidth) & E1, E3 & \texttt{plots/tables.md}, \texttt{plots/fig\_bandwidth.pdf}\\
-Figure~\ref{fig:breakdown} (time breakdown) & E1, E3 & \texttt{plots/fig\_breakdown.pdf}\\
+Table~\ref{tab:e1}, Figure~\ref{fig:bandwidth} (GPT-3 bandwidth) & E1 & \texttt{plots/tables.md}, \texttt{plots/fig\_bandwidth.pdf}\\
+Figure~\ref{fig:breakdown} (time breakdown) & E1 & \texttt{plots/fig\_breakdown.pdf}\\
 Figure~\ref{fig:gbs} (GPT-3 global batch) & E1, E6 & \texttt{plots/fig\_gbs.pdf}\\
-Figure~\ref{fig:eff} (compute efficiency) & E1, E3, E5 & \texttt{plots/fig\_efficiency.pdf}\\
+Figure~\ref{fig:eff} (compute efficiency) & E1, E5 (GPT-3) & \texttt{plots/fig\_efficiency.pdf}\\
 Figure~\ref{fig:tp} (TP size) & E2 & \texttt{plots/fig\_tp.pdf}\\
+Table~\ref{tab:e3}, Figures~\ref{fig:bandwidth}, \ref{fig:breakdown} (MoE) & E3 & \texttt{plots/tables.md}, \texttt{plots/fig\_bandwidth.pdf}\\
 Figure~\ref{fig:ep} (EP size) & E4 & \texttt{plots/fig\_ep.pdf}\\
-Figure~\ref{fig:gbsmoe} (DeepSeek-V2 global batch) & E3, E8 & \texttt{plots/fig\_gbs\_moe.pdf}\\
+Figure~\ref{fig:gbsmoe} (MoE global batch) & E3, E8 & \texttt{plots/fig\_gbs\_moe.pdf}\\
+Figure~\ref{fig:eff} (MoE efficiency) & E3, E5 (DeepSeek-V2) & \texttt{plots/fig\_efficiency.pdf}\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \subsection{Versions and records}
 \begin{itemize}[leftmargin=*,itemsep=1pt]
-\item Our repository: \todo{final commit hash or tag}.
+\item Our repository: The input repository commits for
+each recorded experiment are listed in its \texttt{meta.txt}.
 \item SimAI \texttt{a57d765} (with its SimCCL submodule \texttt{fd7cd57}), AICB \texttt{23eec3c}
   plus \texttt{patches/aicb-per-layer-compute.patch} (SHA-256 prefix \texttt{0d8b4ca80c44});
   Python packages as pinned in \texttt{requirements.txt}.

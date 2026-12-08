@@ -245,7 +245,7 @@ def fig_gbs_moe(df, tables):
         ax.set_title(f"DeepSeek-V2, {g}", color=INK, fontsize=8)
         ax.grid(axis="x", visible=False)
     axes[0][0].set_ylabel("Iteration-time gain (%)")
-    axes[0][0].legend(loc="upper right")
+    axes[0][-1].legend(loc="upper right")   # H20 panel: empty above its short bars
     save(fig, "fig_gbs_moe", d)
     tables.append("### DeepSeek-V2 bandwidth gains vs global batch size (E3 + E8)\n\n"
                   "| GPU | Global batch | 100G (s) | 200G (s) | 400G (s) | 100→200 | 200→400 |\n"

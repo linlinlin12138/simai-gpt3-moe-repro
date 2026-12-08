@@ -56,8 +56,8 @@ python3 scripts/plot.py
 | E5 (GPT part) | efficiency 0.3 / 0.7 sensitivity | done |
 | E6 | GBS 128–2048 sensitivity | done |
 | E7 | `-pp_o 0` diagnostic | **invalid** (SimAI divides by `pp_overlap_ratio`); kept in `raw/` |
-| E3, E4, E5 (DeepSeek part) | MoE sweeps, GBS 2304 (agreed 2026-11-10) | **not run** — B's part |
-| E8 | E3 repeated at GBS 9216 (DeepSeek GBS sensitivity), 6 points | **not run** — defined in `run_sweep.py` |
+| E3, E4, E5 (DeepSeek part) | MoE sweeps, GBS 2304 (agreed 2026-11-10) | run 2026-12-08 (see experiment log) |
+| E8 | E3 repeated at GBS 9216 (DeepSeek GBS sensitivity), 6 points | run 2026-12-08 (see experiment log) |
 
 Key findings:
 

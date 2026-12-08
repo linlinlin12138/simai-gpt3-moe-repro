@@ -256,7 +256,7 @@ On 2026-11-08 the committer field of the commits below was changed from the team
 | GPU | 100 Gbps | 200 Gbps | 400 Gbps | 100→200 | 200→400 | ratio |
 |---|---|---|---|---|---|---|
 | H100 | 11.132 | 7.315 | 5.407 | 52.2% | 35.3% | 1.48 |
-| H20 | 31.005 | 27.188 | 25.280 | 14.0% | 7.5% | 1.87 |
+| H20 | 31.005 | 27.188 | 25.280 | 14.0% | 7.5% | 1.86 |
 
 - Breakdown E3 (H100, s, 100/200/400): compute 3.422 constant; exposed EP all-to-all 6.473 / 3.237 / 1.618; DP 0.285 / 0.142 / 0.071; expert-DP 0.732 / 0.366 / 0.183; bubble 0.219 / 0.148 / 0.112. All communication halves per doubling; at 100 Gbit/s EP all-to-all is 58% of the iteration. Absolute savings per doubling (3.82 s, 1.91 s) still halve, but the relative gain diminishes less than for GPT-3 (ratio 1.48 vs 1.92 on H100) because communication is a much larger share.
 - Result E8 (GBS 9216): H100 40.826 / 27.299 / 20.536 s → 49.6% / 32.9%; H20 119.076 / 105.549 / 98.785 s → 12.8% / 6.8%. Unlike GPT-3 (E6), quadrupling the batch barely changes the relative gains: EP all-to-all occurs per micro batch and grows with the batch together with compute (25.89 s vs 13.70 s compute on H100 at 100 Gbit/s).

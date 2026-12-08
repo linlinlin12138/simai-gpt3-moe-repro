@@ -41,12 +41,12 @@ Tested environment:
 | Component | Version |
 |---|---|
 | OS | Ubuntu 24.04 x86_64 |
-| Compiler | g++ 13.3 |
+| Compiler | g++ 13.3 (also built with g++ 15.2 on the Duke CS cluster, non-root, using the same steps run by hand) |
 | CMake | 3.28 |
 | make / git | system packages |
 | Python | 3.13 with the packages in `requirements.txt` (numpy for AICB workload generation; pandas + matplotlib for `scripts/plot.py`). torch is **not** needed (compute times come from `--comp_filepath`) |
 
-The analytical mode needs **no GPU** and no ns-3. Upstream recommends Ubuntu 20.04 + GCC 9.4, but the newer toolchain above builds fine.
+The analytical mode needs **no GPU**, no ns-3 and no root access. Upstream recommends Ubuntu 20.04 + GCC 9.4, but the newer toolchains above build fine. `scripts/build_simai.sh` bypasses SimAI's own `scripts/build.sh`, which needs root (it creates `/etc/astra-sim`) and stops on recent bash versions, and passes `-D_GLIBCXX_NO_ASSERTIONS` because GCC 15 otherwise makes SimAI's Debug build abort at exit; outputs are byte-identical to the committed runs.
 
 ## Quick start
 
@@ -72,7 +72,8 @@ The script:
 
 1. runs `git submodule update --init third_party/SimAI third_party/aicb`;
 2. runs `git -C third_party/SimAI submodule update --init SimCCL` — the analytical build needs `SimCCL/mock/*.h`; without it the build fails with `fatal error: SimCCL/mock/MockNcclChannel.h: No such file or directory`;
-3. runs `cd third_party/SimAI && ./scripts/build.sh -c analytical`, then **checks that the binary was actually produced**.
+3. builds with `astra-sim-alibabacloud/build/simai_analytical/build.sh` directly (not SimAI's top-level `scripts/build.sh`, see above), with `CXXFLAGS=-D_GLIBCXX_NO_ASSERTIONS`;
+4. links `third_party/SimAI/bin/SimAI_analytical` to the binary and **checks that it was actually produced**.
 
 The result is `third_party/SimAI/bin/SimAI_analytical`, a symlink into `astra-sim-alibabacloud/build/...`. The build takes about one minute on 4 cores.
 

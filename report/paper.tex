@@ -689,7 +689,10 @@ scripts/smoke_test.sh         # optional: runs SimAI's bundled example (~12 s)
 \end{verbatim}
 \texttt{build\_simai.sh} initialises only the submodules the analytical mode needs (\texttt{--recursive}
 is not required) and fails loudly if the binary is not produced; SimAI's own build script returns
-success even when compilation fails. The smoke test should end with a summary row whose last field
+success even when compilation fails. It needs no root access: it bypasses SimAI's top-level build
+script, which writes to \texttt{/etc}, and it compiles with \texttt{-D\_GLIBCXX\_NO\_ASSERTIONS}, without
+which GCC~15 makes SimAI abort at exit. The same build steps, run by hand, also worked with g++ 15.2 as a
+non-root user on the Duke CS cluster. The smoke test should end with a summary row whose last field
 (total time) is \texttt{7545619}.
 
 \subsection{Install the Python packages}

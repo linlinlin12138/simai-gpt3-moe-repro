@@ -239,3 +239,27 @@ On 2026-11-08 the committer field of the commits below was changed from the team
   - TP 8 / PP 8 comes from the SimAI paper's model table, not from Megatron-LM.
 - The **decision itself stands** (GBS 1536 is Megatron-LM's batch size for GPT-3 175B); only the attribution changes. README, report and handoff are corrected.
 - The 2026-11-09 efficiency entry cites "roughly half of peak": Table 1 reports 43–52% of the A100's 312 teraFLOP/s peak (the paper: "52% of peak device throughput for the largest model, and 44% ... for the smallest model"); 140 teraFLOP/s for GPT-3 175B in §5.1 is 45%. These are end-to-end numbers including communication, so the decision (efficiency 0.5) stands.
+
+## 2026-12-08 E3, E4, E5 (DeepSeek part), E8 — DeepSeek-V2 MoE sweeps (FLOP-model compute)
+
+- Who: A (run through Claude Code, at A's request on the report due date; B's experiments, configuration unchanged from the 2026-11-10 decision). Earlier results with the same numbers were shown in the 2026-11-17 presentation, but no raw output for them was committed; these runs are the committed record, and E3 reproduces the presented numbers exactly (52.2% / 35.3% H100, 14.0% / 7.5% H20; EP all-to-all 6.47 s, compute 3.42 s at 100 Gbit/s on H100).
+- Repo commit: `e44881f` (clean; every `meta.txt` records it). SimAI / SimCCL / AICB: `a57d765` / `fd7cd57` / `23eec3c` + `patches/aicb-per-layer-compute.patch` (sha256 `0d8b4ca80c44`). Machine: cloud VM, Ubuntu 24.04, g++ 13.3, 2 cores; `scripts/demo.py` printed IDENTICAL for all three E1 points on this machine before the runs.
+- Configs: `configs/model/deepseek_v2_236b.json` — DeepSeek-V2 236B, 1024 GPUs, TP 1, PP 4, EP 32 (E3/E5/E8), GBS 2304 (E8: 9216), MBS 1, seq 4096, `-nv 360`, `-nic` = Gbps/8, efficiency 0.5 (E5: 0.3 / 0.7), SimAI overlap options at defaults. E4: EP 8/16/32 × 8/16/32/64 GPUs per host × 100/200/400 Gbit/s, H100.
+- Commands (wall time on 2 cores):
+  - `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E3 --jobs 2` (1.5 min) → `raw/E3/20261208-155003/`
+  - `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E8 --jobs 2` (6 min) → `raw/E8/20261208-155148/`
+  - `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E5 --models DeepSeekV2_236B --jobs 2` (0.5 min) → `raw/E5/20261208-155753/`
+  - `python3 scripts/run_sweep.py --simai third_party/SimAI --exp E4 --jobs 2` (2 min) → `raw/E4/20261208-155824/`
+  - `python3 scripts/plot.py` (all figures and `plots/tables.md` regenerated)
+- Result E3 (iteration time, s; gain = t_low / t_high − 1):
+
+| GPU | 100 Gbps | 200 Gbps | 400 Gbps | 100→200 | 200→400 | ratio |
+|---|---|---|---|---|---|---|
+| H100 | 11.132 | 7.315 | 5.407 | 52.2% | 35.3% | 1.48 |
+| H20 | 31.005 | 27.188 | 25.280 | 14.0% | 7.5% | 1.87 |
+
+- Breakdown E3 (H100, s, 100/200/400): compute 3.422 constant; exposed EP all-to-all 6.473 / 3.237 / 1.618; DP 0.285 / 0.142 / 0.071; expert-DP 0.732 / 0.366 / 0.183; bubble 0.219 / 0.148 / 0.112. All communication halves per doubling; at 100 Gbit/s EP all-to-all is 58% of the iteration. Absolute savings per doubling (3.82 s, 1.91 s) still halve, but the relative gain diminishes less than for GPT-3 (ratio 1.48 vs 1.92 on H100) because communication is a much larger share.
+- Result E8 (GBS 9216): H100 40.826 / 27.299 / 20.536 s → 49.6% / 32.9%; H20 119.076 / 105.549 / 98.785 s → 12.8% / 6.8%. Unlike GPT-3 (E6), quadrupling the batch barely changes the relative gains: EP all-to-all occurs per micro batch and grows with the batch together with compute (25.89 s vs 13.70 s compute on H100 at 100 Gbit/s).
+- Result E5 DeepSeek (H100): eff 0.3: 13.463 / 9.646 / 7.738 s → 39.6% / 24.7%; eff 0.7: 10.133 / 6.316 / 4.407 s → 60.4% / 43.3% (eff 0.5: 52.2% / 35.3%). The 200→400 gain stays far above GPT-3's at every efficiency.
+- Result E4 (H100, iteration time s at 100 Gbit/s; rows EP, columns GPUs/host 8/16/32/64): EP 8: 7.032 / 5.412 / 4.607 / 4.239; EP 16: 9.603 / 5.431 / 4.627 / 4.259; EP 32: 11.132 / 8.716 / 4.631 / 4.266. When the EP group fits in one host (EP ≤ GPUs/host) EP all-to-all is 0.29–0.32 s; when it spans hosts it is 4.25–6.47 s. At 400 Gbit/s the spread shrinks (3.96–5.41 s). Remaining differences between host sizes at fixed EP come from the expert-DP gradient sync (e.g. 2.96 s for EP 8 on 8-GPU hosts vs 0.37 s on 64-GPU hosts at 100 Gbit/s). Full table in `results/summary.csv`, figure `plots/fig_ep.pdf`. GPU memory is not modelled, so feasibility of each placement is not checked.
+- Limitations as in the E1–E6 note, plus: balanced expert load (AICB assumption); `-ep_o 0` exposes all EP communication.

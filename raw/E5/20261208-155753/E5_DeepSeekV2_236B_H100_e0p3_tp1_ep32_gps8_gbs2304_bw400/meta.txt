@@ -1,0 +1,20 @@
+experiment: E5
+run: E5_DeepSeekV2_236B_H100_e0p3_tp1_ep32_gps8_gbs2304_bw400
+timestamp: 20261208-155753
+host: vm
+repo: e44881f378467154681e77fc3ecb19b7c792478c
+SimAI: a57d765c5478f319c5f5ab6fdc53f9cc7f461743
+SimCCL: fd7cd57d16f9bd42e3ccb70911c977e18ec294b9
+aicb: 23eec3c48ca2d2d93dd888a4c7b22ab4421e782f
+aicb_patch: patches/aicb-per-layer-compute.patch sha256:0d8b4ca80c44
+model: deepseek
+gpu: H100
+eff: 0.3
+tp: 1
+pp: 4
+ep: 32
+gps: 8
+bw: 400
+gbs: 2304
+seq: 4096
+pp_o: 1

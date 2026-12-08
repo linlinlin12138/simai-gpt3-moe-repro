@@ -1,0 +1,9 @@
+# cwd: repo root
+/usr/local/bin/python3 /home/claude/simai-gpt3-moe-repro/scripts/gen_compute.py --model deepseek --gpu H100 --efficiency 0.5 --tp 1 --seq_length 4096 --hidden_size 5120 --num_attention_heads 128 --vocab_size 102400 -o /home/claude/simai-gpt3-moe-repro/raw/E4/20261208-155824/E4_DeepSeekV2_236B_H100_e0p5_tp1_ep8_gps8_gbs2304_bw200/compute.txt --ffn_hidden_size 1536 --topk 6 --n_shared_expert 2 --q_lora_rank 1536 --kv_lora_rank 512
+
+# cwd: third_party/aicb
+/usr/local/bin/python3 -m workload_generator.SimAI_training_workload_generator --world_size=1024 --tensor_model_parallel_size=1 --pipeline_model_parallel=4 --global_batch=2304 --micro_batch=1 --num_layers=60 --seq_length=4096 --hidden_size=5120 --num_attention_heads=128 --model_name=E4_DeepSeekV2_236B_H100_e0p5_tp1_ep8_gps8_gbs2304_bw200 --vocab_size=102400 --max_position_embeddings=4096 --use-distributed-optimizer --aiob_enable --comp_filepath=/home/claude/simai-gpt3-moe-repro/raw/E4/20261208-155824/E4_DeepSeekV2_236B_H100_e0p5_tp1_ep8_gps8_gbs2304_bw200/compute.txt --enable_sequence_parallel --frame=DeepSeek --ffn_hidden_size=1536 --moe_enable --moe_grouped_gemm --expert_model_parallel_size=8 --num_experts=160 --moe_router_topk=6 --n_shared_expert=2 --n_dense_layers=1 --q_lora_rank=1536 --kv_lora_rank=512 --swiglu
+
+# cwd: third_party/SimAI
+/home/claude/simai-gpt3-moe-repro/third_party/SimAI/bin/SimAI_analytical -w /home/claude/simai-gpt3-moe-repro/raw/E4/20261208-155824/E4_DeepSeekV2_236B_H100_e0p5_tp1_ep8_gps8_gbs2304_bw200/workload.txt -g 1024 -g_p_s 8 -n_p_s 8 -nv 360 -nic 25 -pp_o 1 -r E4_DeepSeekV2_236B_H100_e0p5_tp1_ep8_gps8_gbs2304_bw200-
+
